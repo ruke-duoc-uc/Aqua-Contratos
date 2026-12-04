@@ -60,4 +60,21 @@ describe("Pauta: Documentación OpenAPI / Swagger (Punto 4)", () => {
         assert.ok(swaggerSpec.paths["/candidatos/{id}/cv"]);
         assert.ok(swaggerSpec.paths["/ia/analizar-candidato"]);
     });
+
+    it("debe almacenar y localizar múltiples documentos PDF adicionales en la carpeta privada del postulante", () => {
+        const pdfBase64 = "data:application/pdf;base64," + Buffer.from("%PDF-1.4\n%%EOF").toString("base64");
+        const guardado = cvStorageService.guardarDocumentoEnCarpetaPrivada({
+            candidatoId: 999,
+            nombre: "Esteban Dido",
+            archivo: "licencia_profesional_a4.pdf",
+            dataUrl: pdfBase64,
+        });
+
+        assert.equal(guardado.ok, true);
+        assert.ok(fs.existsSync(guardado.rutaArchivo));
+
+        const localizado = cvStorageService.obtenerRutaDocumento(999, "licencia_profesional_a4.pdf");
+        assert.equal(localizado.existe, true);
+        assert.equal(localizado.nombreArchivo, "licencia_profesional_a4.pdf");
+    });
 });

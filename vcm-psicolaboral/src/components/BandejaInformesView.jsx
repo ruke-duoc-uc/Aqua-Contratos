@@ -151,6 +151,7 @@ export default function BandejaInformesView({
                     >
                         <option value="todos">Todos</option>
                         <option value="Abierta">Abierta</option>
+                        <option value="En proceso">En proceso</option>
                         <option value="Cerrada">Cerrada</option>
                     </select>
                 </div>
@@ -288,8 +289,24 @@ export default function BandejaInformesView({
                                 <div>
                                     <span
                                         style={{
-                                            backgroundColor: inf.estado === "Abierta" ? "#d1e7dd" : "#e2e3e5",
-                                            color: inf.estado === "Abierta" ? "#0f5132" : "#495057",
+                                            display: "inline-block",
+                                            whiteSpace: "nowrap",
+                                            backgroundColor:
+                                                inf.estado === "Abierta"
+                                                    ? "#d1e7dd"
+                                                    : inf.estado === "En proceso"
+                                                    ? "#cfe2ff"
+                                                    : inf.estado === "Pendiente"
+                                                    ? "#fff3cd"
+                                                    : "#e2e3e5",
+                                            color:
+                                                inf.estado === "Abierta"
+                                                    ? "#0f5132"
+                                                    : inf.estado === "En proceso"
+                                                    ? "#084298"
+                                                    : inf.estado === "Pendiente"
+                                                    ? "#856404"
+                                                    : "#495057",
                                             padding: "3px 8px",
                                             borderRadius: "4px",
                                             fontSize: "11px",

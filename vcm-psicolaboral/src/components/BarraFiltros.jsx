@@ -40,12 +40,13 @@ function BarraFiltros({
             </div>
 
             {/* Selector de filtro por Estado */}
-            <div style={{ minWidth: "150px" }}>
+            <div style={{ minWidth: "185px" }}>
                 <select
                     className="form-select form-select-sm"
                     value={filtroEstado}
                     onChange={(e) => onFiltroEstadoChange(e.target.value)}
                     aria-label="Filtrar por estado"
+                    style={{ paddingRight: "2.25rem" }}
                 >
                     <option value="todos">Todos los Estados</option>
                     <option value="Pendiente">Pendiente</option>
@@ -56,12 +57,13 @@ function BarraFiltros({
             </div>
 
             {/* Selector de filtro por Planta */}
-            <div style={{ minWidth: "150px" }}>
+            <div style={{ minWidth: "185px" }}>
                 <select
                     className="form-select form-select-sm"
                     value={filtroPlanta}
                     onChange={(e) => onFiltroPlantaChange(e.target.value)}
                     aria-label="Filtrar por planta"
+                    style={{ paddingRight: "2.25rem" }}
                 >
                     <option value="todas">Todas las Plantas</option>
                     {plantasDisponibles.map((planta) => (
@@ -74,12 +76,13 @@ function BarraFiltros({
 
             {/* Selector de filtro por Evaluador */}
             {evaluadoresDisponibles.length > 0 && (
-                <div style={{ minWidth: "170px" }}>
+                <div style={{ minWidth: "210px" }}>
                     <select
                         className="form-select form-select-sm"
                         value={filtroEvaluador || "todos"}
                         onChange={(e) => onFiltroEvaluadorChange(e.target.value)}
                         aria-label="Filtrar por evaluador"
+                        style={{ paddingRight: "2.25rem" }}
                     >
                         <option value="todos">Todos los Evaluadores</option>
                         {evaluadoresDisponibles.map((ev) => (

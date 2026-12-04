@@ -182,6 +182,8 @@ export const authController = {
                 fecha_nacimiento: fecha_nacimiento || "",
                 cv_pdf: cv_pdf?.trim() || "",
                 cvDataUrl: cvDataUrl || "",
+                planta: req.body.planta?.trim() || comuna?.trim() || null,
+                documentos: Array.isArray(req.body.documentos) ? req.body.documentos : [],
                 especialidad: especialidad?.trim() || "Postulante Registrado",
                 cargo: especialidad?.trim() || "Postulante Registrado",
                 infoMedica: infoMedica?.trim() || "",

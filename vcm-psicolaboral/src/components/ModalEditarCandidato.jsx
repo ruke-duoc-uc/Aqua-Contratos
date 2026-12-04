@@ -16,6 +16,8 @@ function ModalEditarCandidato({ candidato, isOpen, onCerrar, onGuardar }) {
     const [rut, setRut] = useState(candidato?.rut || "");
     const [nombres, setNombres] = useState(nombresIniciales);
     const [apellidos, setApellidos] = useState(apellidosIniciales);
+    const [email, setEmail] = useState(candidato?.email || "");
+    const [telefono, setTelefono] = useState(candidato?.telefono || "");
     const [direccion, setDireccion] = useState(candidato?.direccion || "");
     const [comuna, setComuna] = useState(candidato?.comuna || "");
     const [fechaNacimiento, setFechaNacimiento] = useState(candidato?.fecha_nacimiento || "");
@@ -58,6 +60,8 @@ function ModalEditarCandidato({ candidato, isOpen, onCerrar, onGuardar }) {
             nombres: nombres.trim(),
             apellidos: apellidos.trim(),
             nombre: nombreCompleto,
+            email: email.trim().toLowerCase(),
+            telefono: telefono.trim(),
             direccion: direccion.trim(),
             comuna: comuna.trim(),
             planta: comuna.trim(), // Sincronizado para retrocompatibilidad
@@ -164,6 +168,30 @@ function ModalEditarCandidato({ candidato, isOpen, onCerrar, onGuardar }) {
                                     onChange={(e) => setApellidos(e.target.value)}
                                     placeholder="Ej. Mancilla Peralta"
                                     required
+                                />
+                            </div>
+
+                            <div className="form-grupo">
+                                <label htmlFor="editar-email">Correo de Contacto</label>
+                                <input
+                                    id="editar-email"
+                                    type="email"
+                                    className="form-input"
+                                    value={email}
+                                    onChange={(e) => setEmail(e.target.value)}
+                                    placeholder="Ej. luis.mancilla@gmail.com"
+                                />
+                            </div>
+
+                            <div className="form-grupo">
+                                <label htmlFor="editar-telefono">Teléfono de Contacto</label>
+                                <input
+                                    id="editar-telefono"
+                                    type="tel"
+                                    className="form-input"
+                                    value={telefono}
+                                    onChange={(e) => setTelefono(e.target.value)}
+                                    placeholder="Ej. +56 9 8765 4321"
                                 />
                             </div>
 

@@ -9,6 +9,7 @@ import Icono from "./Icono";
 import LogoAquaChile from "./LogoAquaChile";
 import { NARANJA, NARANJA_OSCURO, NARANJA_CLARO, AZUL_MARINO_AQUA } from "./Estilos";
 import { calcularRut, obtenerDvEsperado } from "../utils/calcularRut";
+import { COMUNAS } from "../utils/constantes";
 import {
     iniciarSesionPostulante,
     registrarCuentaPostulante,
@@ -25,13 +26,16 @@ function PortalAuthPostulante({ onAutenticado, onVolver }) {
     const [identificador, setIdentificador] = useState("");
     const [passwordLogin, setPasswordLogin] = useState("");
 
-    // Estado Crear Usuario Postulante simplificado (B1)
+    // Estado Crear Usuario Postulante (B1)
     const [registro, setRegistro] = useState({
         rutCuerpo: "",
         rutDv: "",
         nombres: "",
         apellidos: "",
         email: "",
+        telefono: "",
+        direccion: "",
+        comuna: "",
         password: "",
         confirmarPassword: "",
         aceptaPrivacidad: false,
@@ -134,6 +138,9 @@ function PortalAuthPostulante({ onAutenticado, onVolver }) {
                 nombres: registro.nombres.trim(),
                 apellidos: registro.apellidos.trim(),
                 email: registro.email.trim().toLowerCase(),
+                telefono: registro.telefono.trim(),
+                direccion: registro.direccion.trim(),
+                comuna: registro.comuna.trim(),
                 password: registro.password,
                 consentimientoPrivacidad: true,
             });
@@ -402,7 +409,7 @@ function PortalAuthPostulante({ onAutenticado, onVolver }) {
                                     Crear Cuenta de Postulante
                                 </h2>
                                 <p style={{ margin: 0, fontSize: "13.5px", color: "#6c757d" }}>
-                                    Regístrate con tus datos básicos para crear tu cuenta. Tu currículum y datos complementarios solo se solicitarán al momento de postular.
+                                    Regístrate con tus datos de identificación, contacto y ubicación para crear tu cuenta. Tu currículum y documentos complementarios se podrán adjuntar en tu perfil.
                                 </p>
                             </div>
 
@@ -505,7 +512,7 @@ function PortalAuthPostulante({ onAutenticado, onVolver }) {
 
                                     {/* Email */}
                                     <div className="form-grupo">
-                                        <label htmlFor="registro-email">Correo Electrónico (E-mail) *</label>
+                                        <label htmlFor="registro-email">Correo Electrónico de Contacto (E-mail) *</label>
                                         <input
                                             id="registro-email"
                                             type="email"
@@ -514,6 +521,22 @@ function PortalAuthPostulante({ onAutenticado, onVolver }) {
                                             value={registro.email}
                                             onChange={(e) => {
                                                 setRegistro((prev) => ({ ...prev, email: e.target.value }));
+                                                setError("");
+                                            }}
+                                        />
+                                    </div>
+
+                                    {/* Teléfono de Contacto */}
+                                    <div className="form-grupo">
+                                        <label htmlFor="registro-telefono">Número de Contacto (Teléfono)</label>
+                                        <input
+                                            id="registro-telefono"
+                                            type="tel"
+                                            className="form-input"
+                                            placeholder="Ej. +56 9 8765 4321"
+                                            value={registro.telefono}
+                                            onChange={(e) => {
+                                                setRegistro((prev) => ({ ...prev, telefono: e.target.value }));
                                                 setError("");
                                             }}
                                         />
@@ -549,6 +572,43 @@ function PortalAuthPostulante({ onAutenticado, onVolver }) {
                                                 setError("");
                                             }}
                                         />
+                                    </div>
+
+                                    {/* Dirección */}
+                                    <div className="form-grupo">
+                                        <label htmlFor="registro-direccion">Dirección</label>
+                                        <input
+                                            id="registro-direccion"
+                                            type="text"
+                                            className="form-input"
+                                            placeholder="Ej. Av. Angelmó 1420"
+                                            value={registro.direccion}
+                                            onChange={(e) => {
+                                                setRegistro((prev) => ({ ...prev, direccion: e.target.value }));
+                                                setError("");
+                                            }}
+                                        />
+                                    </div>
+
+                                    {/* Ciudad / Comuna */}
+                                    <div className="form-grupo">
+                                        <label htmlFor="registro-comuna">Ciudad / Comuna</label>
+                                        <select
+                                            id="registro-comuna"
+                                            className="form-select"
+                                            value={registro.comuna}
+                                            onChange={(e) => {
+                                                setRegistro((prev) => ({ ...prev, comuna: e.target.value }));
+                                                setError("");
+                                            }}
+                                        >
+                                            <option value="">Seleccionar Ciudad / Comuna</option>
+                                            {COMUNAS.map((c) => (
+                                                <option key={c} value={c}>
+                                                    {c}
+                                                </option>
+                                            ))}
+                                        </select>
                                     </div>
 
                                     {/* Contraseña */}

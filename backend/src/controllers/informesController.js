@@ -145,6 +145,7 @@ export const informesController = {
 
             const dictamenesValidos = [
                 "Pendiente",
+                "Sin observaciones",
                 "Recomendable",
                 "Recomendado",
                 "Con reservas",
@@ -291,7 +292,7 @@ export const informesController = {
             const { id } = req.params;
             const { estado } = req.body;
 
-            const estadosValidos = ["Pendiente", "En evaluación", "Emitido", "Cerrado", "Abierta", "Cerrada"];
+            const estadosValidos = ["Pendiente", "En evaluación", "En proceso", "Emitido", "Cerrado", "Abierta", "Cerrada"];
             if (!estado || !estadosValidos.includes(estado)) {
                 return res.status(400).json({
                     ok: false,

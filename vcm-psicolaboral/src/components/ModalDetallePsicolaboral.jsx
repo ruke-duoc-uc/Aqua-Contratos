@@ -8,7 +8,7 @@ import { useState, useMemo } from "react";
 import BotonOrange from "./BotonOrange";
 import Icono from "./Icono";
 import { calcularEdad } from "../utils/calcularRut";
-import { abrirCvDocumento } from "../utils/visorCv";
+import { abrirCvDocumento, abrirDocumentoPdf } from "../utils/visorCv";
 import SelectorTagsPsicolaborales from "./SelectorTagsPsicolaborales";
 import { api } from "../services/api";
 import {
@@ -52,7 +52,7 @@ export default function ModalDetallePsicolaboral({
             if (enc) return enc;
         }
         return {
-            id: informe?.candidatoId || Date.now(),
+            id: informe?.candidatoId || informe?.id || 0,
             nombre: informe?.candidatoNombre || "Postulante",
             rut: "No informado",
             cargo: "Postulante General",
@@ -90,16 +90,18 @@ export default function ModalDetallePsicolaboral({
         return "evaluacion";
     });
 
-    // Estados de evaluación técnica
-    const dictamenInicial = normalizarDictamen(
-        candidatoActivo?.resultadoPsicologico || informeActivo?.dictamen || "Pendiente"
+    // Estados de evaluación técnica (por defecto "Sin observaciones" para permitir cerrar el informe)
+    const dictamenCrudo = normalizarDictamen(
+        candidatoActivo?.resultadoPsicologico || informeActivo?.dictamen || "Sin observaciones"
     );
+    const dictamenInicial =
+        !dictamenCrudo || dictamenCrudo === "Pendiente" ? "Sin observaciones" : dictamenCrudo;
     const [resultadoPsicologico, setResultadoPsicologico] = useState(dictamenInicial);
     const [fechaEvaluacion, setFechaEvaluacion] = useState(
         candidatoActivo?.fechaEvaluacion || informeActivo?.fechaEvaluacion || obtenerFechaHoy()
     );
     const [conclusiones, setConclusiones] = useState(
-        candidatoActivo?.conclusiones || informeActivo?.conclusiones || ""
+        candidatoActivo?.conclusiones || informeActivo?.conclusiones || "Sin observaciones"
     );
     const [fortalezas, setFortalezas] = useState(
         candidatoActivo?.fortalezas || informeActivo?.fortalezas || []
@@ -149,13 +151,14 @@ export default function ModalDetallePsicolaboral({
 
     const puedeEvaluar = rolActual === "evaluador";
     const esJefe = rolActual === "jefatura";
-    const esInformeAbierto = informeActivo?.estado === "Abierta";
+    const esInformeAbierto = informeActivo?.estado === "Abierta" || informeActivo?.estado === "Pendiente";
     const esDestinatario =
         Array.isArray(informeActivo?.destinatarios) && informeActivo.destinatarios.includes(rolActual);
     const puedeResponder = !esJefe && esInformeAbierto && (esDestinatario || rolActual === "analista" || rolActual === "evaluador");
     const puedeRepreguntar = esJefe && esInformeAbierto;
 
     const listaPreguntas = informeActivo?.preguntas || informeActivo?.preguntasJefatura || [];
+    const documentosExtras = Array.isArray(candidatoActivo.documentos) ? candidatoActivo.documentos : [];
 
     // Historial cronológico consolidado
     const historialCompleto = [
@@ -184,7 +187,7 @@ export default function ModalDetallePsicolaboral({
         candidatoActivo.cvArchivo ||
         (candidatoActivo.nombre ? `cv_${candidatoActivo.nombre.toLowerCase().replace(/[^a-z0-9]/g, "_")}.pdf` : null);
 
-    // Guardar evaluación técnica (sincroniza modelo solicitud y modelo informe)
+    // Guardar evaluación técnica y cerrar informe psicolaboral -> pasa a "En proceso"
     const handleGuardarEvaluacionCompleta = async (e) => {
         e?.preventDefault?.();
 
@@ -192,61 +195,60 @@ export default function ModalDetallePsicolaboral({
             setErrorEvaluacion("Debe indicar la fecha de evaluación.");
             return;
         }
-        if (!resultadoPsicologico || resultadoPsicologico === "Pendiente") {
-            setErrorEvaluacion(
-                "Debe seleccionar un Dictamen Psicolaboral formal (Recomendable, Con reservas o No recomendable)."
-            );
-            return;
-        }
-        if (!conclusiones.trim()) {
-            setErrorEvaluacion("Las conclusiones y observaciones psicolaborales son obligatorias para emitir el dictamen.");
-            return;
-        }
+        const dictamenElegido =
+            !resultadoPsicologico || resultadoPsicologico === "Pendiente"
+                ? "Sin observaciones"
+                : normalizarDictamen(resultadoPsicologico);
+        const conclusionesFinal = (conclusiones || "").trim() || "Sin observaciones";
 
         setErrorEvaluacion("");
         setEnviando(true);
 
-        const dictamenOficial = normalizarDictamen(resultadoPsicologico);
+        const dictamenOficial = dictamenElegido;
         const nuevoItemHistorial = {
             fecha: new Date().toISOString(),
-            accion: "Evaluación Psicolaboral Registrada",
+            accion: "Informe Psicolaboral Cerrado (En proceso)",
             autor: rolActual === "evaluador" ? "Carolina Díaz (Evaluador)" : "Profesional Evaluador",
             rol: rolActual,
-            detalle: `Dictamen: ${dictamenOficial}. Fortalezas: ${fortalezas.length}, Debilidades: ${debilidades.length}.`,
+            detalle: `Dictamen: ${dictamenOficial}. Estado actualizado a 'En proceso'. Fortalezas: ${fortalezas.length}, Debilidades: ${debilidades.length}.`,
         };
         const nuevoHistorial = [...historialLocal, nuevoItemHistorial];
         setHistorialLocal(nuevoHistorial);
 
         try {
-            // 1. Guardar en ficha de candidato / postulación
+            // 1. Guardar en ficha de candidato / postulación con estado "En proceso"
             if (typeof onGuardarEvaluacion === "function" && candidatoActivo.id) {
                 await onGuardarEvaluacion(candidatoActivo.id, {
                     resultadoPsicologico: dictamenOficial,
                     fechaEvaluacion,
-                    conclusiones: conclusiones.trim(),
+                    conclusiones: conclusionesFinal,
                     fortalezas,
                     debilidades,
                     historial: nuevoHistorial,
-                    estado: "Finalizado",
+                    estado: "En proceso",
                 });
             } else if (typeof onCambiarEstado === "function" && candidatoActivo.id) {
-                onCambiarEstado(candidatoActivo.id, "Finalizado");
+                onCambiarEstado(candidatoActivo.id, "En proceso");
             }
 
-            // 2. Guardar y sincronizar en informe psicolaboral
+            // 2. Guardar dictamen y cerrar informe psicolaboral a "En proceso"
             if (typeof onActualizarInforme === "function" && informeActivo?.id) {
                 await onActualizarInforme(informeActivo.id, {
                     evaluador: "Carolina Díaz (Evaluador)",
                     fechaEvaluacion,
                     dictamen: dictamenOficial,
-                    conclusiones: conclusiones.trim(),
+                    conclusiones: conclusionesFinal,
                     fortalezas,
                     debilidades,
                     historialItem: nuevoItemHistorial,
                 });
             }
 
-            setMensajeExito(`✓ Dictamen '${dictamenOficial}' guardado y sincronizado exitosamente.`);
+            if (informeActivo?.id && typeof onCambiarEstadoInforme === "function") {
+                await onCambiarEstadoInforme(informeActivo.id, "En proceso");
+            }
+
+            setMensajeExito(`✓ Informe psicolaboral cerrado con dictamen '${dictamenOficial}'. Estado actualizado a "En proceso".`);
             setTimeout(() => setMensajeExito(""), 3500);
         } catch (err) {
             setErrorEvaluacion(err.message || "Error al registrar la evaluación psicolaboral.");
@@ -310,14 +312,19 @@ export default function ModalDetallePsicolaboral({
         }
     };
 
-    // Cambiar estado del informe (Cerrar / Reabrir)
+    // Cambiar estado del informe (Al cerrar pasa a "En proceso" / Reabrir vuelve a "Abierta")
     const handleToggleEstadoInforme = async () => {
         if (!informeActivo?.id) return;
-        const nuevoEstado = informeActivo.estado === "Abierta" ? "Cerrada" : "Abierta";
+        const estaAbierto = informeActivo.estado === "Abierta" || informeActivo.estado === "Pendiente";
+        const nuevoEstado = estaAbierto ? "En proceso" : "Abierta";
         if (typeof onCambiarEstadoInforme === "function") {
             await onCambiarEstadoInforme(informeActivo.id, nuevoEstado);
         } else if (typeof onCambiarEstado === "function") {
             await onCambiarEstado(informeActivo.id, nuevoEstado);
+        }
+        if (nuevoEstado === "En proceso") {
+            setMensajeExito('✓ Informe Psicolaboral cerrado. Estado actualizado a "En proceso".');
+            setTimeout(() => setMensajeExito(""), 3500);
         }
     };
 
@@ -556,6 +563,92 @@ export default function ModalDetallePsicolaboral({
                                     <Icono nombre="download" size={13} />
                                     Descargar CV (PDF)
                                 </a>
+                            </div>
+
+                            {/* Documentos Adicionales en PDF (Licencias profesionales, Exámenes de salud, etc.) */}
+                            <div style={{ marginTop: "6px", paddingTop: "10px", borderTop: "1px dashed #dee2e6" }}>
+                                <span style={{ color: "#6c757d", fontSize: "11.5px", display: "block", marginBottom: "6px" }}>
+                                    Documentos Adjuntos (PDF · {documentosExtras.length})
+                                </span>
+                                {documentosExtras.length > 0 ? (
+                                    <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                                        {documentosExtras.map((doc, idx) => (
+                                            <div
+                                                key={doc.id || doc.archivo || idx}
+                                                style={{
+                                                    backgroundColor: "white",
+                                                    border: "1px solid #e2e8f0",
+                                                    borderRadius: "6px",
+                                                    padding: "6px 8px",
+                                                    display: "flex",
+                                                    flexDirection: "column",
+                                                    gap: "4px",
+                                                }}
+                                            >
+                                                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px" }}>
+                                                    <span
+                                                        style={{
+                                                            fontSize: "10.5px",
+                                                            fontWeight: "700",
+                                                            backgroundColor: "#e0f2fe",
+                                                            color: "#0369a1",
+                                                            padding: "1px 6px",
+                                                            borderRadius: "10px",
+                                                            whiteSpace: "nowrap",
+                                                        }}
+                                                    >
+                                                        {doc.tipo || "PDF"}
+                                                    </span>
+                                                    <span style={{ fontSize: "11px", color: "#64748b", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                                        {doc.archivo}
+                                                    </span>
+                                                </div>
+                                                <div style={{ fontSize: "12px", fontWeight: "600", color: "#1e293b" }}>
+                                                    {doc.nombre || doc.archivo}
+                                                </div>
+                                                <div style={{ display: "flex", gap: "6px" }}>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => abrirDocumentoPdf(doc, candidatoActivo)}
+                                                        style={{
+                                                            flex: 1,
+                                                            padding: "4px 8px",
+                                                            fontSize: "11.5px",
+                                                            fontWeight: "600",
+                                                            borderRadius: "4px",
+                                                            border: "1px solid #b6d4fe",
+                                                            backgroundColor: "#e7f1ff",
+                                                            color: "#0c63e4",
+                                                            cursor: "pointer",
+                                                        }}
+                                                    >
+                                                        Ver PDF
+                                                    </button>
+                                                    <a
+                                                        href={doc.dataUrl || api.obtenerUrlDescargaDocumento(candidatoActivo.id, doc.archivo || doc.nombre)}
+                                                        download={doc.archivo || `${doc.nombre || "documento"}.pdf`}
+                                                        style={{
+                                                            padding: "4px 8px",
+                                                            fontSize: "11.5px",
+                                                            fontWeight: "600",
+                                                            borderRadius: "4px",
+                                                            border: "1px solid #bbf7d0",
+                                                            backgroundColor: "#f0fdf4",
+                                                            color: "#166534",
+                                                            textDecoration: "none",
+                                                        }}
+                                                    >
+                                                        Descargar
+                                                    </a>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <span style={{ color: "#888", fontStyle: "italic", fontSize: "12px" }}>
+                                        Sin documentos adicionales adjuntos
+                                    </span>
+                                )}
                             </div>
 
                             {/* Parámetros de la postulación */}
@@ -814,14 +907,14 @@ export default function ModalDetallePsicolaboral({
                                                     value={resultadoPsicologico}
                                                     onChange={(e) => setResultadoPsicologico(e.target.value)}
                                                     className="form-select form-select-sm"
-                                                    style={{ fontSize: "13px", fontWeight: "600" }}
+                                                    style={{ fontSize: "13px", fontWeight: "600", paddingRight: "2.25rem" }}
                                                 >
-                                                    <option value="Pendiente">Pendiente (En evaluación)</option>
                                                     {DICTAMENES_PSICOLABORALES.map((dp) => (
                                                         <option key={dp.valor} value={dp.valor}>
                                                             {dp.label}
                                                         </option>
                                                     ))}
+                                                    <option value="Pendiente">Pendiente (En evaluación)</option>
                                                 </select>
                                             </div>
 
@@ -887,7 +980,7 @@ export default function ModalDetallePsicolaboral({
                                         <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "6px" }}>
                                             <BotonOrange
                                                 type="submit"
-                                                texto={enviando ? "Guardando..." : "Guardar Dictamen Psicolaboral"}
+                                                texto={enviando ? "Guardando..." : "Cerrar Informe Psicolaboral"}
                                                 disabled={enviando}
                                             />
                                         </div>
@@ -1014,15 +1107,28 @@ export default function ModalDetallePsicolaboral({
                                     <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                                         <span
                                             style={{
-                                                backgroundColor: esInformeAbierto ? "#d1e7dd" : "#e2e3e5",
-                                                color: esInformeAbierto ? "#0f5132" : "#495057",
+                                                backgroundColor: esInformeAbierto
+                                                    ? "#d1e7dd"
+                                                    : informeActivo?.estado === "En proceso"
+                                                    ? "#cfe2ff"
+                                                    : "#e2e3e5",
+                                                color: esInformeAbierto
+                                                    ? "#0f5132"
+                                                    : informeActivo?.estado === "En proceso"
+                                                    ? "#084298"
+                                                    : "#495057",
                                                 padding: "3px 8px",
                                                 borderRadius: "4px",
                                                 fontSize: "12px",
                                                 fontWeight: "700",
+                                                whiteSpace: "nowrap",
                                             }}
                                         >
-                                            {esInformeAbierto ? "● Solicitud Abierta" : "✓ Solicitud Cerrada"}
+                                            {esInformeAbierto
+                                                ? "● Solicitud Abierta"
+                                                : informeActivo?.estado === "En proceso"
+                                                ? "● En proceso"
+                                                : "✓ Solicitud Cerrada"}
                                         </span>
                                         {informeActivo?.urgencia && (
                                             <span style={{ fontSize: "12px", fontWeight: "600", color: "#555" }}>
@@ -1036,7 +1142,7 @@ export default function ModalDetallePsicolaboral({
                                         )}
                                     </div>
 
-                                    {esJefe && informeActivo && (
+                                    {(esJefe || puedeEvaluar) && informeActivo && (
                                         <button
                                             type="button"
                                             onClick={handleToggleEstadoInforme}
@@ -1044,11 +1150,12 @@ export default function ModalDetallePsicolaboral({
                                             style={{
                                                 fontSize: "12px",
                                                 fontWeight: "600",
-                                                backgroundColor: esInformeAbierto ? "#6c757d" : "#198754",
+                                                backgroundColor: esInformeAbierto ? "#0d6efd" : "#198754",
                                                 color: "white",
+                                                whiteSpace: "nowrap",
                                             }}
                                         >
-                                            {esInformeAbierto ? "Cerrar Solicitud de Informe" : "Reabrir Solicitud"}
+                                            {esInformeAbierto ? "Cerrar Informe Psicolaboral" : "Reabrir Informe"}
                                         </button>
                                     )}
                                 </div>

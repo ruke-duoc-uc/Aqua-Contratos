@@ -2,7 +2,7 @@ import { useState, useMemo } from "react";
 import BotonOrange from "./BotonOrange.jsx";
 import Icono from "./Icono.jsx";
 import { PLANTAS_DISPONIBLES, FAMILIAS_CARGO } from "../utils/constantes";
-import { ESTILO_ETIQUETA, ESTILO_VALOR, NARANJA, NARANJA_OSCURO } from "./Estilos.jsx";
+import { ESTILO_ETIQUETA, ESTILO_VALOR, NARANJA_OSCURO } from "./Estilos.jsx";
 
 function GestionPuestosView({
     puestos,
@@ -267,7 +267,7 @@ function GestionPuestosView({
                                         }}
                                     >
                                         <span style={{ ...ESTILO_ETIQUETA, fontSize: "11px", color: "#64748b" }}>
-                                            Cualidades solicitadas
+                                            Etiquetas
                                         </span>
                                         <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
                                             {puesto.etiquetas.map((tag, idx) => (
@@ -509,9 +509,9 @@ function GestionPuestosView({
                     >
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
                             <div>
-                                <h3 style={{ margin: 0, fontSize: "1.15rem" }}>Banco de Etiquetas de Cualidades</h3>
+                                <h3 style={{ margin: 0, fontSize: "1.15rem" }}>Banco de Etiquetas</h3>
                                 <span style={{ fontSize: "12px", color: "#666" }}>
-                                    Cualidades globales reutilizables para cualquier puesto de trabajo
+                                    Etiquetas globales reutilizables para cualquier puesto de trabajo
                                 </span>
                             </div>
                             <button
@@ -540,7 +540,7 @@ function GestionPuestosView({
                                         }
                                     }
                                 }}
-                                placeholder="Nueva cualidad (ej: Manejo de grúa horquilla)..."
+                                placeholder="Nueva etiqueta (ej: Manejo de grúa horquilla)..."
                                 style={{
                                     flex: 1,
                                     padding: "8px 12px",

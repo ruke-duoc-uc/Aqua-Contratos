@@ -168,4 +168,65 @@ export const cvStorageService = {
 
         return { existe: false, rutaArchivo: null, nombreArchivo: null };
     },
+
+    /**
+     * Guarda un documento PDF adicional (licencia profesional, examen de salud, etc.)
+     * en la carpeta privada del postulante.
+     */
+    guardarDocumentoEnCarpetaPrivada({ candidatoId, nombre, archivo, dataUrl }) {
+        if (!candidatoId || !dataUrl || typeof dataUrl !== "string" || !dataUrl.startsWith("data:")) {
+            return { ok: false };
+        }
+        asegurarDirectorioBase();
+
+        const nombreLimpio = sanitizarNombre(nombre || `postulante_${candidatoId}`);
+        const nombreCarpeta = `candidato_${candidatoId}_${nombreLimpio}`;
+        const rutaCarpeta = path.join(BASE_UPLOADS_DIR, nombreCarpeta);
+
+        if (!fs.existsSync(rutaCarpeta)) {
+            fs.mkdirSync(rutaCarpeta, { recursive: true });
+        }
+
+        const archivoSeguro = sanitizarNombre((archivo || "documento").replace(/\.pdf$/i, "")) + ".pdf";
+        const rutaArchivo = path.join(rutaCarpeta, archivoSeguro);
+
+        const partes = dataUrl.split(",");
+        if (partes.length !== 2) return { ok: false };
+
+        const buffer = Buffer.from(partes[1], "base64");
+        if (!buffer.length) return { ok: false };
+
+        fs.writeFileSync(rutaArchivo, buffer);
+        return {
+            ok: true,
+            rutaArchivo,
+            archivoSeguro,
+            bytes: buffer.length,
+        };
+    },
+
+    /**
+     * Obtiene la ruta física de un documento PDF específico en la carpeta del candidato.
+     */
+    obtenerRutaDocumento(candidatoId, nombreArchivo) {
+        asegurarDirectorioBase();
+        const carpetas = fs.readdirSync(BASE_UPLOADS_DIR);
+        const prefijo = `candidato_${candidatoId}_`;
+        const carpetaCandidato = carpetas.find((c) => c.startsWith(prefijo));
+        if (!carpetaCandidato) return { existe: false, rutaArchivo: null };
+
+        const rutaCarpeta = path.join(BASE_UPLOADS_DIR, carpetaCandidato);
+        const archivoLimpio = path.basename(nombreArchivo || "");
+        const rutaDirecta = path.join(rutaCarpeta, archivoLimpio);
+        if (archivoLimpio && fs.existsSync(rutaDirecta)) {
+            return { existe: true, rutaArchivo: rutaDirecta, nombreArchivo: archivoLimpio };
+        }
+
+        const archivoSanitizado = sanitizarNombre((archivoLimpio || "").replace(/\.pdf$/i, "")) + ".pdf";
+        const rutaSanitizada = path.join(rutaCarpeta, archivoSanitizado);
+        if (fs.existsSync(rutaSanitizada)) {
+            return { existe: true, rutaArchivo: rutaSanitizada, nombreArchivo: archivoSanitizado };
+        }
+        return { existe: false, rutaArchivo: null };
+    },
 };

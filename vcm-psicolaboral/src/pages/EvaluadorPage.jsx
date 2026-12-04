@@ -22,11 +22,8 @@ import GrillaIndicadores from "../components/GrillaIndicadores";
 import BannerEstadoBackend from "../components/BannerEstadoBackend";
 import AlertaExitoCerrable from "../components/AlertaExitoCerrable";
 import EncabezadoDashboard from "../components/EncabezadoDashboard.jsx";
-import EncabezadoRegistro from "../components/EncabezadoRegistro";
-import PanelSolicitudes from "../components/PanelSolicitudes";
 
-import { PLANTAS_DISPONIBLES, EVALUADORES_DISPONIBLES } from "../utils/constantes";
-import { calcularIndicadores, aplicarFiltros } from "../utils/solicitudesUtils";
+import { calcularIndicadores } from "../utils/solicitudesUtils";
 
 function EvaluadorPage({ onVolver }) {
     const rolActual = "evaluador";
@@ -60,12 +57,6 @@ function EvaluadorPage({ onVolver }) {
             window.removeEventListener("storage", handleRecargar);
         };
     }, []);
-
-    // Filtros de búsqueda
-    const [busqueda, setBusqueda] = useState("");
-    const [filtroEstado, setFiltroEstado] = useState("todos");
-    const [filtroPlanta, setFiltroPlanta] = useState("todas");
-    const [filtroEvaluador, setFiltroEvaluador] = useState("todos");
 
     useEffect(() => {
         let isMounted = true;
@@ -249,22 +240,6 @@ function EvaluadorPage({ onVolver }) {
 
     const indicadores = useMemo(() => calcularIndicadores(candidatos), [candidatos]);
 
-    const solicitudesFiltradas = useMemo(() => {
-        return aplicarFiltros(candidatos, {
-            busqueda,
-            filtroEstado,
-            filtroPlanta,
-            filtroEvaluador,
-        });
-    }, [candidatos, busqueda, filtroEstado, filtroPlanta, filtroEvaluador]);
-
-    const handleLimpiarFiltros = () => {
-        setBusqueda("");
-        setFiltroEstado("todos");
-        setFiltroPlanta("todas");
-        setFiltroEvaluador("todos");
-    };
-
     const handleCambiarEstado = async (id, nuevoEstado) => {
         setCandidatos((prev) => {
             const actualizados = prev.map((c) => (c.id === id ? { ...c, estado: nuevoEstado } : c));
@@ -330,20 +305,52 @@ function EvaluadorPage({ onVolver }) {
         setTimeout(() => setAlertaExito(""), 4500);
     };
 
-    const propsFiltros = {
-        busqueda,
-        onBusquedaChange: setBusqueda,
-        filtroEstado,
-        onFiltroEstadoChange: setFiltroEstado,
-        filtroPlanta,
-        onFiltroPlantaChange: setFiltroPlanta,
-        filtroEvaluador,
-        onFiltroEvaluadorChange: setFiltroEvaluador,
-        plantasDisponibles: PLANTAS_DISPONIBLES,
-        evaluadoresDisponibles: EVALUADORES_DISPONIBLES,
-        totalResultados: solicitudesFiltradas.length,
-        totalOriginal: candidatos.length,
-        onLimpiarFiltros: handleLimpiarFiltros,
+    const handleCambiarEstadoInforme = async (id, nuevoEstado) => {
+        const infObjetivo = informes.find((inf) => inf.id === id);
+        try {
+            const actualizado = await api.cambiarEstadoSolicitudInforme(id, nuevoEstado);
+            setInformes((prev) => {
+                const actualizados = prev.map((inf) => (inf.id === id ? actualizado : inf));
+                guardarInformesLocal(actualizados);
+                return actualizados;
+            });
+            setInformeSeleccionado((prev) => (prev?.id === id ? actualizado : prev));
+        } catch {
+            setInformes((prev) => {
+                const actualizados = prev.map((inf) => {
+                    if (inf.id === id) {
+                        const upd = { ...inf, estado: nuevoEstado };
+                        setInformeSeleccionado((sel) => (sel?.id === id ? upd : sel));
+                        return upd;
+                    }
+                    return inf;
+                });
+                guardarInformesLocal(actualizados);
+                return actualizados;
+            });
+        }
+        if (nuevoEstado === "En proceso" && infObjetivo) {
+            setCandidatos((prev) => {
+                const actualizados = prev.map((c) =>
+                    Number(c.id) === Number(infObjetivo.candidatoId) ||
+                    (infObjetivo.candidatoNombre && c.nombre?.toLowerCase().trim() === infObjetivo.candidatoNombre.toLowerCase().trim())
+                        ? { ...c, estado: "En proceso" }
+                        : c
+                );
+                guardarCandidatosGlobales(actualizados);
+                return actualizados;
+            });
+            setPostulaciones((prev) => {
+                const list = prev.map((p) =>
+                    Number(p.id) === Number(infObjetivo.postulacionId) ||
+                    Number(p.candidatoId) === Number(infObjetivo.candidatoId)
+                        ? { ...p, estado: "En proceso" }
+                        : p
+                );
+                guardarPostulacionesGlobales(list);
+                return list;
+            });
+        }
     };
 
     return (
@@ -382,25 +389,12 @@ function EvaluadorPage({ onVolver }) {
 
                     <GrillaIndicadores indicadores={indicadores} />
 
-                    <PanelSolicitudes
-                        anchoCompleto
-                        encabezado={
-                            <EncabezadoRegistro subtitulo="Dictámenes psicolaborales y actualización de estado" />
-                        }
-                        filtros={propsFiltros}
-                        solicitudes={solicitudesFiltradas}
-                        mensajeVacio="No se encontraron solicitudes con los filtros aplicados."
-                        onDetalle={setSolicitudSeleccionada}
+                    <GestionCandidatosView
+                        candidatos={candidatos}
+                        rolActual={rolActual}
+                        onVerDetalle={setSolicitudSeleccionada}
                     />
                 </>
-            )}
-
-            {tabActiva === "postulantes" && (
-                <GestionCandidatosView
-                    candidatos={candidatos}
-                    rolActual={rolActual}
-                    onVerDetalle={setSolicitudSeleccionada}
-                />
             )}
 
             {tabActiva === "entrevistas" && (
@@ -436,6 +430,7 @@ function EvaluadorPage({ onVolver }) {
                 onCambiarEstado={handleCambiarEstado}
                 onGuardarEvaluacion={handleGuardarEvaluacion}
                 onActualizarInforme={handleActualizarInformeEvaluador}
+                onCambiarEstadoInforme={handleCambiarEstadoInforme}
                 onAgregarRespuesta={handleAgregarRespuestaInforme}
                 rolActual={rolActual}
             />
@@ -451,6 +446,7 @@ function EvaluadorPage({ onVolver }) {
                 onCambiarEstado={handleCambiarEstado}
                 onGuardarEvaluacion={handleGuardarEvaluacion}
                 onActualizarInforme={handleActualizarInformeEvaluador}
+                onCambiarEstadoInforme={handleCambiarEstadoInforme}
                 onAgregarRespuesta={handleAgregarRespuestaInforme}
             />
         </main>

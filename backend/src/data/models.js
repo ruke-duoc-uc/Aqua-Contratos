@@ -29,6 +29,7 @@ const candidatoSchema = new mongoose.Schema(
         fecha_nacimiento: { type: String, default: "" },
         cv_pdf: { type: String, default: "" },
         cvDataUrl: { type: String, default: "" },
+        documentos: { type: Array, default: [] },
         especialidad: { type: String, default: "Postulante General", trim: true },
         planta: { type: String, default: null },
         cargo: { type: String, default: "Postulante General", trim: true },

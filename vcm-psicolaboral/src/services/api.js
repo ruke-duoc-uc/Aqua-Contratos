@@ -428,8 +428,12 @@ export const api = {
         });
     },
 
-    // ==================== CARPETAS PRIVADAS Y DESCARGA DE CV ====================
+    // ==================== CARPETAS PRIVADAS Y DESCARGA DE CV / DOCUMENTOS ====================
     obtenerUrlDescargaCv(candidatoId) {
         return `${API_BASE_URL}/candidatos/${candidatoId}/cv`;
+    },
+
+    obtenerUrlDescargaDocumento(candidatoId, archivo) {
+        return `${API_BASE_URL}/candidatos/${candidatoId}/documentos/${encodeURIComponent(archivo)}`;
     },
 };

@@ -7,6 +7,7 @@ import { dataStore } from "../data/dataStore.js";
 const ESTADOS_VALIDOS = ["Pendiente", "En revisión", "En proceso", "Finalizado", "Finalizada"];
 const RESULTADOS_VALIDOS = [
     "Pendiente",
+    "Sin observaciones",
     "Recomendado",
     "Recomendable",
     "Recomendado con observaciones",

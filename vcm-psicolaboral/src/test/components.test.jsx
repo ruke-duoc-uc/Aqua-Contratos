@@ -1,22 +1,23 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import IndicadorCard from '../components/IndicadorCard';
 import AlertaExitoCerrable from '../components/AlertaExitoCerrable';
 import BarraFiltros from '../components/BarraFiltros';
 import PortalAuthPostulante from '../components/PortalAuthPostulante';
 import TarjetaOferta from '../components/tarjetaOferta';
-import { obtenerCamposFaltantesPerfil } from '../services/candidatosStorage';
+import { obtenerCamposFaltantesPerfil, registrarCuentaPostulante } from '../services/candidatosStorage';
+import { api } from '../services/api';
 import {
     registrarPuestoGlobal,
     actualizarPuestoGlobal,
-    cargarPuestosGlobales,
 } from '../services/puestosStorage';
 import {
     construirUrlGoogleCalendar,
     registrarFechaEspecialCalendario,
 } from '../utils/googleCalendar';
 import ModalDetallePsicolaboral from '../components/ModalDetallePsicolaboral';
-import { normalizarDictamen, DICTAMENES_PSICOLABORALES } from '../utils/constantes';
+import EditarPerfilPostulanteView from '../components/EditarPerfilPostulanteView';
+import { normalizarDictamen } from '../utils/constantes';
 
 describe('Componente: IndicadorCard', () => {
     it('debe renderizar el título y el valor numérico correctamente', () => {
@@ -305,5 +306,143 @@ describe('Fusión de Informes y Evaluación Psicolaboral (ModalDetallePsicolabor
         // Alternar a la pestaña de consultas de jefatura
         fireEvent.click(tabConsultas);
         expect(screen.getByText(/¿Tiene disponibilidad para turnos de emergencia\?/i)).toBeInTheDocument();
+    });
+
+    it('debe tener "Sin observaciones" por defecto en Dictamen Psicolaboral y pasar a "En proceso" al cerrar el informe', async () => {
+        const handleGuardarEvaluacion = vi.fn();
+        const handleCambiarEstadoInforme = vi.fn();
+        const solicitudMock = {
+            id: 2,
+            rut: '20.345.118-3',
+            nombre: 'Camila Soto Vargas',
+            cargo: 'Prevencionista de Faena',
+            planta: 'Osorno',
+            estado: 'Pendiente',
+            resultadoPsicologico: 'Pendiente',
+        };
+        const informeMock = {
+            id: 60,
+            candidatoId: 2,
+            estado: 'Abierta',
+            dictamen: 'Pendiente',
+            preguntas: [],
+        };
+
+        render(
+            <ModalDetallePsicolaboral
+                isOpen={true}
+                solicitud={solicitudMock}
+                informe={informeMock}
+                rolActual="evaluador"
+                onGuardarEvaluacion={handleGuardarEvaluacion}
+                onCambiarEstadoInforme={handleCambiarEstadoInforme}
+                onCerrar={() => {}}
+            />
+        );
+
+        const selectDictamen = screen.getByLabelText(/dictamen psicolaboral oficial/i);
+        expect(selectDictamen.value).toBe('Sin observaciones');
+
+        const textareaObs = screen.getByLabelText(/observaciones y conclusiones psicolaborales/i);
+        expect(textareaObs.value).toBe('Sin observaciones');
+
+        const btnCerrar = screen.getByRole('button', { name: /cerrar informe psicolaboral/i });
+        fireEvent.click(btnCerrar);
+
+        await waitFor(() => {
+            expect(handleGuardarEvaluacion).toHaveBeenCalledWith(
+                2,
+                expect.objectContaining({
+                    resultadoPsicologico: 'Sin observaciones',
+                    conclusiones: 'Sin observaciones',
+                    estado: 'En proceso',
+                })
+            );
+            expect(handleCambiarEstadoInforme).toHaveBeenCalledWith(60, 'En proceso');
+        });
+    });
+});
+
+describe('Nuevos Requerimientos: Registro completo, Etiquetas y Múltiples PDFs', () => {
+    it('debe permitir ingresar número de contacto, correo, dirección y ciudad en la creación de usuario postulante', () => {
+        render(<PortalAuthPostulante onAutenticado={() => {}} onVolver={() => {}} />);
+        fireEvent.click(screen.getByRole('button', { name: /crear usuario postulante/i }));
+
+        expect(screen.getByLabelText(/número de contacto/i)).toBeInTheDocument();
+        expect(screen.getByLabelText(/correo electrónico/i)).toBeInTheDocument();
+        expect(screen.getByLabelText(/dirección/i)).toBeInTheDocument();
+        expect(screen.getByLabelText(/ciudad \/ comuna/i)).toBeInTheDocument();
+    });
+
+    it('debe mostrar "Etiquetas" en lugar de "Cualidades solicitadas" en TarjetaOferta', () => {
+        render(
+            <TarjetaOferta
+                puesto={{
+                    id: 10,
+                    titulo: 'Operador de Planta',
+                    planta: 'Puerto Montt',
+                    familiaCargo: 'Operaciones Productivas',
+                    vacantes: 2,
+                    etiquetas: ['Licencia B', 'Trabajo en equipo'],
+                }}
+                onPostular={() => {}}
+            />
+        );
+        expect(screen.getByText('Etiquetas')).toBeInTheDocument();
+        expect(screen.queryByText(/cualidades solicitadas/i)).not.toBeInTheDocument();
+    });
+
+    it('debe mostrar la sección de múltiples documentos PDF en el perfil del postulante', () => {
+        render(
+            <EditarPerfilPostulanteView
+                candidato={{
+                    id: 1,
+                    nombres: 'Luis',
+                    apellidos: 'Mancilla',
+                    rut: '21.756.200-7',
+                    email: 'luis@gmail.com',
+                    direccion: 'Av. Angelmó 1420',
+                    comuna: 'Puerto Montt',
+                    fecha_nacimiento: '1998-05-14',
+                    cv_pdf: 'cv_luis.pdf',
+                    documentos: [
+                        { id: 'doc1', tipo: 'Licencia Profesional', nombre: 'Licencia A4', archivo: 'licencia_a4.pdf' },
+                        { id: 'doc2', tipo: 'Examen de Salud', nombre: 'Examen Ocupacional', archivo: 'examen.pdf' },
+                    ],
+                }}
+                onGuardar={() => {}}
+                onVolver={() => {}}
+            />
+        );
+
+        expect(screen.getByText('2 documentos adjuntos')).toBeInTheDocument();
+        expect(screen.getByText('Licencia A4')).toBeInTheDocument();
+        expect(screen.getByText('Examen Ocupacional')).toBeInTheDocument();
+    });
+
+    it('debe permitir registrar un postulante en modo local cuando el backend responde 502 Bad Gateway', async () => {
+        localStorage.clear();
+        const spy = vi.spyOn(api, 'registroCandidato').mockRejectedValueOnce(
+            Object.assign(new Error('Error HTTP 502: Bad Gateway'), { status: 502 })
+        );
+
+        const sesion = await registrarCuentaPostulante({
+            rut: '18.555.444-3',
+            nombres: 'Carlos',
+            apellidos: 'Méndez',
+            email: 'carlos.mendez.502@gmail.com',
+            telefono: '+56 9 8877 6655',
+            direccion: 'Los Robles 120',
+            comuna: 'Puerto Montt',
+            password: 'password123',
+            consentimientoPrivacidad: true,
+        });
+
+        expect(sesion.desdeBackend).toBe(false);
+        expect(sesion.candidato.email).toBe('carlos.mendez.502@gmail.com');
+        expect(sesion.candidato.telefono).toBe('+56 9 8877 6655');
+        expect(sesion.candidato.direccion).toBe('Los Robles 120');
+        expect(sesion.candidato.comuna).toBe('Puerto Montt');
+        spy.mockRestore();
     });
 });

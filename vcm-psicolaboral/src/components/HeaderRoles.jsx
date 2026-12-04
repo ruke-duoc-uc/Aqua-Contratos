@@ -57,7 +57,6 @@ function HeaderRoles({
 
     const tabsPorDefecto = [
         { id: "dashboard", label: "Dashboard Operativo" },
-        { id: "postulantes", label: "Lista de Postulantes" },
         { id: "postulantesPorPuesto", label: "Lista de Candidatos" },
         { id: "entrevistas", label: "Calendario y Citaciones" },
         { id: "informes", label: "Informes de Candidatos" },

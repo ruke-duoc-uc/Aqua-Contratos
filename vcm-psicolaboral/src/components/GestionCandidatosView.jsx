@@ -14,7 +14,7 @@
  **/
 import { useState, useMemo } from "react";
 import { calcularEdad } from "../utils/calcularRut";
-import { abrirCvDocumento } from "../utils/visorCv";
+import { abrirCvDocumento, abrirDocumentoPdf } from "../utils/visorCv";
 import Icono from "./Icono";
 
 function GestionCandidatosView({
@@ -25,6 +25,7 @@ function GestionCandidatosView({
 }) {
     const [busqueda, setBusqueda] = useState("");
     const [filtroComuna, setFiltroComuna] = useState("todas");
+    const [filtroEstado, setFiltroEstado] = useState("todos");
 
     const esAnalista = rolActual === "analista";
 
@@ -62,16 +63,22 @@ function GestionCandidatosView({
                 filtroComuna === "todas" ||
                 comuna === filtroComuna.toLowerCase();
 
-            return coincideTexto && coincideComuna;
+            const estado = (c.estado || "Pendiente").toLowerCase();
+            const coincideEstado =
+                filtroEstado === "todos" ||
+                estado === filtroEstado.toLowerCase();
+
+            return coincideTexto && coincideComuna && coincideEstado;
         });
-    }, [candidatos, busqueda, filtroComuna]);
+    }, [candidatos, busqueda, filtroComuna, filtroEstado]);
 
     const handleLimpiarFiltros = () => {
         setBusqueda("");
         setFiltroComuna("todas");
+        setFiltroEstado("todos");
     };
 
-    const hayFiltrosActivos = busqueda.trim() !== "" || filtroComuna !== "todas";
+    const hayFiltrosActivos = busqueda.trim() !== "" || filtroComuna !== "todas" || filtroEstado !== "todos";
 
     return (
         <section
@@ -109,7 +116,7 @@ function GestionCandidatosView({
 
             {/* Barra de Filtros y Búsqueda */}
             <div className="filtros-barra-contenedor" style={{ padding: "12px 20px", display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap" }}>
-                <div className="buscador-input-wrapper" style={{ flex: 1, minWidth: "260px" }}>
+                <div className="buscador-input-wrapper" style={{ flex: "1 1 240px" }}>
                     <input
                         type="text"
                         className="buscador-input"
@@ -125,7 +132,6 @@ function GestionCandidatosView({
                     value={filtroComuna}
                     onChange={(e) => setFiltroComuna(e.target.value)}
                     aria-label="Filtrar por comuna"
-                    style={{ minWidth: "180px" }}
                 >
                     <option value="todas">Todas las Comunas</option>
                     {comunas.map((com) => (
@@ -133,6 +139,19 @@ function GestionCandidatosView({
                             {com}
                         </option>
                     ))}
+                </select>
+
+                <select
+                    className="filtro-select"
+                    value={filtroEstado}
+                    onChange={(e) => setFiltroEstado(e.target.value)}
+                    aria-label="Filtrar por estado"
+                >
+                    <option value="todos">Todos los Estados</option>
+                    <option value="Pendiente">Pendiente</option>
+                    <option value="En revisión">En revisión</option>
+                    <option value="En proceso">En proceso</option>
+                    <option value="Finalizado">Finalizado</option>
                 </select>
 
                 {hayFiltrosActivos && (
@@ -159,10 +178,12 @@ function GestionCandidatosView({
                             <th style={{ padding: "12px 14px" }}>RUT</th>
                             <th style={{ padding: "12px 14px" }}>Nombres</th>
                             <th style={{ padding: "12px 14px" }}>Apellidos</th>
+                            <th style={{ padding: "12px 14px" }}>Contacto</th>
                             <th style={{ padding: "12px 14px" }}>Dirección</th>
                             <th style={{ padding: "12px 14px" }}>Comuna</th>
                             <th style={{ padding: "12px 14px" }}>Fecha Nac. (Edad)</th>
-                            <th style={{ padding: "12px 14px" }}>CV (PDF)</th>
+                            <th style={{ padding: "12px 14px" }}>Estado</th>
+                            <th style={{ padding: "12px 14px" }}>Documentos (PDF)</th>
                             <th style={{ padding: "12px 14px", textAlign: "center" }}>Acciones</th>
                         </tr>
                     </thead>
@@ -177,6 +198,16 @@ function GestionCandidatosView({
                                 const fechaNac = c.fecha_nacimiento;
                                 const edad = fechaNac ? calcularEdad(fechaNac) : null;
                                 const cvArchivo = c.cv_pdf || c.cvArchivo || (c.nombre ? `cv_${c.nombre.toLowerCase().replace(/[^a-z0-9]/g, "_")}.pdf` : null);
+                                const docsExtras = Array.isArray(c.documentos) ? c.documentos : [];
+                                const estadoTexto = c.estado || "Pendiente";
+                                const claseBadgeEstado =
+                                    estadoTexto.toLowerCase() === "en proceso"
+                                        ? "badge bg-primary"
+                                        : estadoTexto.toLowerCase() === "finalizado" || estadoTexto.toLowerCase() === "finalizada"
+                                        ? "badge bg-success"
+                                        : estadoTexto.toLowerCase() === "en revisión" || estadoTexto.toLowerCase() === "en revision"
+                                        ? "badge bg-secondary"
+                                        : "badge bg-warning text-dark";
 
                                 return (
                                     <tr
@@ -201,15 +232,25 @@ function GestionCandidatosView({
                                             {apellidosMostrar}
                                         </td>
 
-                                        {/* 4. Dirección */}
+                                        {/* 4. Contacto */}
+                                        <td style={{ padding: "12px 14px", fontSize: "12px", color: "#475569" }}>
+                                            <div>{c.email || "Sin correo"}</div>
+                                            {c.telefono && (
+                                                <div style={{ color: "#64748b", whiteSpace: "nowrap" }}>{c.telefono}</div>
+                                            )}
+                                        </td>
+
+                                        {/* 5. Dirección */}
                                         <td style={{ padding: "12px 14px", color: "#555" }}>
                                             {direccionMostrar}
                                         </td>
 
-                                        {/* 5. Comuna */}
-                                        <td style={{ padding: "12px 14px" }}>
+                                        {/* 6. Comuna */}
+                                        <td style={{ padding: "12px 14px", whiteSpace: "nowrap" }}>
                                             <span
                                                 style={{
+                                                    display: "inline-block",
+                                                    whiteSpace: "nowrap",
                                                     backgroundColor: "#f0f4f8",
                                                     color: "#334e68",
                                                     padding: "3px 8px",
@@ -222,7 +263,7 @@ function GestionCandidatosView({
                                             </span>
                                         </td>
 
-                                        {/* 6. Fecha de Nacimiento (Edad) */}
+                                        {/* 7. Fecha de Nacimiento (Edad) */}
                                         <td style={{ padding: "12px 14px", whiteSpace: "nowrap" }}>
                                             {fechaNac ? (
                                                 <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
@@ -236,6 +277,7 @@ function GestionCandidatosView({
                                                                 borderRadius: "10px",
                                                                 fontSize: "11px",
                                                                 fontWeight: "bold",
+                                                                whiteSpace: "nowrap",
                                                             }}
                                                         >
                                                             {edad} años
@@ -247,23 +289,60 @@ function GestionCandidatosView({
                                             )}
                                         </td>
 
-                                        {/* 7. CV (PDF) */}
+                                        {/* 8. Estado */}
+                                        <td style={{ padding: "12px 14px", whiteSpace: "nowrap" }}>
+                                            <span
+                                                className={`${claseBadgeEstado} px-2 py-1`}
+                                                style={{ whiteSpace: "nowrap", display: "inline-block" }}
+                                            >
+                                                {estadoTexto}
+                                            </span>
+                                        </td>
+
+                                        {/* 9. Documentos (PDF) */}
                                         <td style={{ padding: "12px 14px" }}>
-                                            {cvArchivo ? (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => abrirCvDocumento(c)}
-                                                    className="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1 shadow-sm"
-                                                    title={`Abrir ${cvArchivo} en nueva pestaña`}
-                                                    style={{ fontSize: "12px", padding: "3px 8px", cursor: "pointer" }}
-                                                >
-                                                    <Icono nombre="fileText" size={13} />
-                                                    <span>{cvArchivo}</span>
-                                                    <Icono nombre="externalLink" size={12} />
-                                                </button>
-                                            ) : (
-                                                <span style={{ color: "#999", fontSize: "12px" }}>Sin CV</span>
-                                            )}
+                                            <div style={{ display: "flex", flexDirection: "column", gap: "4px", alignItems: "flex-start" }}>
+                                                {cvArchivo ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => abrirCvDocumento(c)}
+                                                        className="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1 shadow-sm"
+                                                        title={`Abrir ${cvArchivo} en nueva pestaña`}
+                                                        style={{ fontSize: "12px", padding: "3px 8px", cursor: "pointer", whiteSpace: "nowrap" }}
+                                                    >
+                                                        <Icono nombre="fileText" size={13} />
+                                                        <span>{cvArchivo}</span>
+                                                        <Icono nombre="externalLink" size={12} />
+                                                    </button>
+                                                ) : (
+                                                    <span style={{ color: "#999", fontSize: "12px" }}>Sin CV</span>
+                                                )}
+                                                {docsExtras.length > 0 && (
+                                                    <div style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
+                                                        {docsExtras.map((doc) => (
+                                                            <button
+                                                                key={doc.id || doc.archivo}
+                                                                type="button"
+                                                                onClick={() => abrirDocumentoPdf(doc, c)}
+                                                                title={`Abrir ${doc.tipo || "PDF"}: ${doc.nombre || doc.archivo}`}
+                                                                style={{
+                                                                    fontSize: "11px",
+                                                                    padding: "2px 7px",
+                                                                    borderRadius: "10px",
+                                                                    border: "1px solid #bae6fd",
+                                                                    backgroundColor: "#f0f9ff",
+                                                                    color: "#0369a1",
+                                                                    fontWeight: "600",
+                                                                    cursor: "pointer",
+                                                                    whiteSpace: "nowrap",
+                                                                }}
+                                                            >
+                                                                📄 {doc.tipo ? `${doc.tipo}` : doc.nombre || doc.archivo}
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </div>
                                         </td>
 
                                         {/* Acciones */}
@@ -319,7 +398,7 @@ function GestionCandidatosView({
                             })
                         ) : (
                             <tr>
-                                <td colSpan="8" style={{ padding: "40px 20px", textAlign: "center", color: "gray" }}>
+                                <td colSpan="10" style={{ padding: "40px 20px", textAlign: "center", color: "gray" }}>
                                     No se encontraron postulantes que coincidan con la búsqueda.
                                 </td>
                             </tr>

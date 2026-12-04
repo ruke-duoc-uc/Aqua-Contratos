@@ -2,6 +2,15 @@ import { useState } from "react";
 import BotonOrange from "./BotonOrange.jsx";
 import Icono from "./Icono.jsx";
 import { COMUNAS } from "../utils/constantes";
+import { abrirDocumentoPdf } from "../utils/visorCv";
+
+const TIPOS_DOCUMENTO_PDF = [
+    "Licencia Profesional",
+    "Examen de Salud",
+    "Certificado / Título",
+    "Antecedentes",
+    "Otro documento",
+];
 
 function EditarPerfilPostulanteView({ candidato, onGuardar, onVolver }) {
     const [form, setForm] = useState({
@@ -15,8 +24,11 @@ function EditarPerfilPostulanteView({ candidato, onGuardar, onVolver }) {
         fecha_nacimiento: candidato?.fecha_nacimiento || "",
         cv_pdf: candidato?.cv_pdf || candidato?.cvArchivo || "",
         cvDataUrl: candidato?.cvDataUrl || "",
+        documentos: Array.isArray(candidato?.documentos) ? candidato.documentos : [],
     });
 
+    const [tipoDocNuevo, setTipoDocNuevo] = useState("Licencia Profesional");
+    const [nombreDocNuevo, setNombreDocNuevo] = useState("");
     const [errores, setErrores] = useState({});
     const [guardando, setGuardando] = useState(false);
     const LIMITE_CV_BYTES = 10 * 1024 * 1024;
@@ -45,6 +57,61 @@ function EditarPerfilPostulanteView({ candidato, onGuardar, onVolver }) {
             }));
         };
         reader.readAsDataURL(archivo);
+    };
+
+    const handleAgregarDocumentosPdf = (e) => {
+        const archivos = Array.from(e.target.files || []);
+        if (archivos.length === 0) return;
+
+        for (const archivo of archivos) {
+            const esPdf =
+                archivo.type === "application/pdf" ||
+                archivo.name.toLowerCase().endsWith(".pdf");
+            if (!esPdf) {
+                setErrores((prev) => ({
+                    ...prev,
+                    documentos: `El archivo "${archivo.name}" debe estar en formato PDF.`,
+                }));
+                continue;
+            }
+            if (archivo.size > LIMITE_CV_BYTES) {
+                setErrores((prev) => ({
+                    ...prev,
+                    documentos: `El archivo "${archivo.name}" supera el límite de 10 MB.`,
+                }));
+                continue;
+            }
+
+            setErrores((prev) => ({ ...prev, documentos: null }));
+            const tituloPersonalizado = nombreDocNuevo.trim();
+            const tipoSeleccionado = tipoDocNuevo;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const nuevoDoc = {
+                    id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+                    tipo: tipoSeleccionado,
+                    nombre: tituloPersonalizado || archivo.name.replace(/\.pdf$/i, ""),
+                    archivo: archivo.name,
+                    dataUrl: ev.target?.result || "",
+                    fechaSubida: new Date().toISOString(),
+                };
+                setForm((prev) => ({
+                    ...prev,
+                    documentos: [...(prev.documentos || []), nuevoDoc],
+                }));
+            };
+            reader.readAsDataURL(archivo);
+        }
+
+        setNombreDocNuevo("");
+        e.target.value = "";
+    };
+
+    const handleEliminarDocumentoPdf = (docId) => {
+        setForm((prev) => ({
+            ...prev,
+            documentos: (prev.documentos || []).filter((d) => d.id !== docId),
+        }));
     };
 
     const validar = () => {
@@ -85,6 +152,7 @@ function EditarPerfilPostulanteView({ candidato, onGuardar, onVolver }) {
                 cv_pdf: form.cv_pdf,
                 cvArchivo: form.cv_pdf,
                 cvDataUrl: form.cvDataUrl,
+                documentos: form.documentos || [],
             });
         } finally {
             setGuardando(false);
@@ -337,6 +405,174 @@ function EditarPerfilPostulanteView({ candidato, onGuardar, onVolver }) {
                             </span>
                         </div>
                         {errores.cv_pdf && <span style={estiloError}>{errores.cv_pdf}</span>}
+                    </div>
+
+                    {/* Documentos Adicionales (Múltiples PDF: Licencias profesionales, Exámenes de salud, etc.) */}
+                    <div>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: "6px", marginBottom: "6px" }}>
+                            <label style={{ ...estiloLabel, marginBottom: 0 }}>
+                                Documentos Complementarios (PDF · Licencias profesionales, Exámenes de salud, Certificados)
+                            </label>
+                            <span style={{ fontSize: "12px", color: "#64748b" }}>
+                                {(form.documentos || []).length} documento{(form.documentos || []).length === 1 ? "" : "s"} adjunto{(form.documentos || []).length === 1 ? "" : "s"}
+                            </span>
+                        </div>
+
+                        <div
+                            style={{
+                                padding: "14px",
+                                backgroundColor: "#f8fafc",
+                                border: "1px dashed #cbd5e1",
+                                borderRadius: "8px",
+                                display: "flex",
+                                flexDirection: "column",
+                                gap: "12px",
+                            }}
+                        >
+                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1.2fr auto", gap: "10px", alignItems: "end" }}>
+                                <div>
+                                    <label htmlFor="doc-tipo-select" style={{ fontSize: "12px", fontWeight: "600", color: "#475569", display: "block", marginBottom: "3px" }}>
+                                        Tipo de Documento
+                                    </label>
+                                    <select
+                                        id="doc-tipo-select"
+                                        value={tipoDocNuevo}
+                                        onChange={(e) => setTipoDocNuevo(e.target.value)}
+                                        style={estiloInput}
+                                    >
+                                        {TIPOS_DOCUMENTO_PDF.map((t) => (
+                                            <option key={t} value={t}>{t}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div>
+                                    <label htmlFor="doc-nombre-input" style={{ fontSize: "12px", fontWeight: "600", color: "#475569", display: "block", marginBottom: "3px" }}>
+                                        Descripción / Título (opcional)
+                                    </label>
+                                    <input
+                                        id="doc-nombre-input"
+                                        type="text"
+                                        value={nombreDocNuevo}
+                                        onChange={(e) => setNombreDocNuevo(e.target.value)}
+                                        placeholder="Ej: Licencia A4, Examen altura física..."
+                                        style={estiloInput}
+                                    />
+                                </div>
+                                <div>
+                                    <label
+                                        htmlFor="perfil-documentos-pdf-input"
+                                        style={{
+                                            display: "inline-flex",
+                                            alignItems: "center",
+                                            gap: "6px",
+                                            padding: "8px 14px",
+                                            borderRadius: "6px",
+                                            border: "1px solid #223b4c",
+                                            backgroundColor: "#ffffff",
+                                            color: "#223b4c",
+                                            fontSize: "13px",
+                                            fontWeight: "700",
+                                            cursor: "pointer",
+                                            whiteSpace: "nowrap",
+                                        }}
+                                    >
+                                        <Icono nombre="fileText" size={14} />
+                                        + Agregar PDF(s)
+                                    </label>
+                                    <input
+                                        id="perfil-documentos-pdf-input"
+                                        type="file"
+                                        accept=".pdf,application/pdf"
+                                        multiple
+                                        onChange={handleAgregarDocumentosPdf}
+                                        style={{ display: "none" }}
+                                    />
+                                </div>
+                            </div>
+
+                            {errores.documentos && <span style={estiloError}>{errores.documentos}</span>}
+
+                            {(form.documentos || []).length > 0 ? (
+                                <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                                    {form.documentos.map((doc) => (
+                                        <div
+                                            key={doc.id}
+                                            style={{
+                                                display: "flex",
+                                                justifyContent: "space-between",
+                                                alignItems: "center",
+                                                gap: "10px",
+                                                flexWrap: "wrap",
+                                                backgroundColor: "white",
+                                                padding: "8px 12px",
+                                                borderRadius: "6px",
+                                                border: "1px solid #e2e8f0",
+                                            }}
+                                        >
+                                            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                                                <span
+                                                    style={{
+                                                        backgroundColor: "#e0f2fe",
+                                                        color: "#0369a1",
+                                                        padding: "2px 8px",
+                                                        borderRadius: "12px",
+                                                        fontSize: "11px",
+                                                        fontWeight: "700",
+                                                        whiteSpace: "nowrap",
+                                                    }}
+                                                >
+                                                    {doc.tipo || "PDF"}
+                                                </span>
+                                                <strong style={{ fontSize: "13px", color: "#1e293b" }}>
+                                                    {doc.nombre || doc.archivo}
+                                                </strong>
+                                                <span style={{ fontSize: "12px", color: "#64748b" }}>
+                                                    ({doc.archivo})
+                                                </span>
+                                            </div>
+                                            <div style={{ display: "flex", gap: "8px" }}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => abrirDocumentoPdf(doc, candidato)}
+                                                    style={{
+                                                        padding: "4px 10px",
+                                                        fontSize: "12px",
+                                                        fontWeight: "600",
+                                                        borderRadius: "5px",
+                                                        border: "1px solid #b6d4fe",
+                                                        backgroundColor: "#e7f1ff",
+                                                        color: "#0c63e4",
+                                                        cursor: "pointer",
+                                                    }}
+                                                >
+                                                    Ver PDF
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleEliminarDocumentoPdf(doc.id)}
+                                                    style={{
+                                                        padding: "4px 10px",
+                                                        fontSize: "12px",
+                                                        fontWeight: "600",
+                                                        borderRadius: "5px",
+                                                        border: "1px solid #f5c2c7",
+                                                        backgroundColor: "#fff5f5",
+                                                        color: "#c92a2a",
+                                                        cursor: "pointer",
+                                                    }}
+                                                >
+                                                    Eliminar
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            ) : (
+                                <span style={{ fontSize: "12.5px", color: "#64748b" }}>
+                                    Puedes adjuntar múltiples archivos PDF (licencias profesionales, exámenes preocupacionales/salud, certificaciones, etc.).
+                                </span>
+                            )}
+                        </div>
                     </div>
 
                     {/* Botones de Acción */}

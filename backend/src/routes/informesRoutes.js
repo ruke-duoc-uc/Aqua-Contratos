@@ -28,7 +28,7 @@ router.post("/:id/preguntas", verificarToken, verificarRol(["jefatura"]), inform
 // POST /api/informes-psicolaborales/:id/preguntas/:preguntaId/respuestas (Analista o evaluador responde)
 router.post("/:id/preguntas/:preguntaId/respuestas", verificarToken, verificarRol(["analista", "evaluador"]), informesController.agregarRespuesta);
 
-// PATCH /api/informes-psicolaborales/:id/estado (Exclusivo: jefatura cierra o reabre informe)
-router.patch("/:id/estado", verificarToken, verificarRol(["jefatura"]), informesController.cambiarEstado);
+// PATCH /api/informes-psicolaborales/:id/estado (Jefatura o evaluador cierra o reabre informe)
+router.patch("/:id/estado", verificarToken, verificarRol(["jefatura", "evaluador"]), informesController.cambiarEstado);
 
 export default router;

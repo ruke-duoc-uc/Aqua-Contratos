@@ -15,7 +15,7 @@ import { useState } from "react";
 import BotonOrange from "./BotonOrange";
 import Icono from "./Icono";
 import LogoAquaChile from "./LogoAquaChile";
-import { NARANJA, NARANJA_OSCURO, NARANJA_CLARO, AZUL_MARINO_AQUA } from "./Estilos";
+import { NARANJA_OSCURO, NARANJA_CLARO, AZUL_MARINO_AQUA } from "./Estilos";
 import { iniciarSesionEmpleado } from "../services/empleadosStorage";
 
 /**

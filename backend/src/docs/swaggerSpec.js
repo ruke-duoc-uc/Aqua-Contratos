@@ -212,7 +212,7 @@ export const swaggerSpec = {
         "/informes-psicolaborales/{id}/dictamen": {
             patch: {
                 tags: ["Informes y Dictamen"],
-                summary: "Registrar dictamen psicolaboral homologado (Recomendable / Con reservas / No recomendable)",
+                summary: "Registrar dictamen psicolaboral homologado (Sin observaciones / Recomendable / Con reservas / No recomendable)",
                 parameters: [{ in: "path", name: "id", required: true, schema: { type: "integer" } }],
                 requestBody: {
                     required: true,
@@ -222,7 +222,7 @@ export const swaggerSpec = {
                                 type: "object",
                                 required: ["dictamen"],
                                 properties: {
-                                    dictamen: { type: "string", enum: ["Recomendable", "Con reservas", "No recomendable"], example: "Recomendable" },
+                                    dictamen: { type: "string", enum: ["Sin observaciones", "Recomendable", "Con reservas", "No recomendable"], example: "Sin observaciones" },
                                     conclusiones: { type: "string", example: "Candidato apto para el cargo." },
                                 },
                             },

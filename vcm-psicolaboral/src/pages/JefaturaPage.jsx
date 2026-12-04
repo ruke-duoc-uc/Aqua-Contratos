@@ -37,11 +37,9 @@ import { cargarInformesIniciales, guardarInformesLocal } from "../services/infor
 import GrillaIndicadores from "../components/GrillaIndicadores";
 import BannerEstadoBackend from "../components/BannerEstadoBackend";
 import EncabezadoDashboard from "../components/EncabezadoDashboard.jsx";
-import EncabezadoRegistro from "../components/EncabezadoRegistro";
-import PanelSolicitudes from "../components/PanelSolicitudes";
 
-import { PLANTAS_DISPONIBLES, EVALUADORES_DISPONIBLES, obtenerNombreAreaPorId } from "../utils/constantes";
-import { calcularIndicadores, aplicarFiltros } from "../utils/solicitudesUtils";
+import { obtenerNombreAreaPorId } from "../utils/constantes";
+import { calcularIndicadores } from "../utils/solicitudesUtils";
 
 function JefaturaPage({ onVolver }) {
     const rolActual = "jefatura";
@@ -94,12 +92,6 @@ function JefaturaPage({ onVolver }) {
             window.removeEventListener("storage", handleRecargarPuestos);
         };
     }, []);
-
-    // Filtros de búsqueda
-    const [busqueda, setBusqueda] = useState("");
-    const [filtroEstado, setFiltroEstado] = useState("todos");
-    const [filtroPlanta, setFiltroPlanta] = useState("todas");
-    const [filtroEvaluador, setFiltroEvaluador] = useState("todos");
 
     useEffect(() => {
         let isMounted = true;
@@ -164,17 +156,21 @@ function JefaturaPage({ onVolver }) {
 
     /* ==================== SEGREGACIÓN POR ÁREA DE JEFATURA ==================== */
 
-    // 1. Puestos que competen al área del Jefe logueado
+    // 1. Puestos que competen al área del Jefe logueado o creados por él
     const puestosDelArea = useMemo(() => {
-        if (!areaJefeId && !nombreAreaJefe) return puestos;
+        if (!areaJefeId && !nombreAreaJefe && !usuarioJefe?.nombre) return puestos;
+        const nombreJefeNorm = (usuarioJefe?.nombre || "").toLowerCase().trim();
         return puestos.filter((p) => {
-            const coincideAreaId = p.area_id && Number(p.area_id) === Number(areaJefeId);
+            const coincideAreaId = areaJefeId && p.area_id && Number(p.area_id) === Number(areaJefeId);
             const coincideFamilia =
                 nombreAreaJefe &&
                 (p.familiaCargo || "").toLowerCase().trim() === nombreAreaJefe.toLowerCase().trim();
-            return coincideAreaId || coincideFamilia;
+            const coincideCreador =
+                nombreJefeNorm &&
+                (p.creadoPor || "").toLowerCase().includes(nombreJefeNorm);
+            return coincideAreaId || coincideFamilia || coincideCreador;
         });
-    }, [puestos, areaJefeId, nombreAreaJefe]);
+    }, [puestos, areaJefeId, nombreAreaJefe, usuarioJefe]);
 
     // 2. Postulaciones inscritas en puestos del área del Jefe
     const postulacionesDelArea = useMemo(() => {
@@ -194,7 +190,7 @@ function JefaturaPage({ onVolver }) {
         });
     }, [postulaciones, puestosDelArea, areaJefeId, nombreAreaJefe]);
 
-    // 3. Candidatos que postulan en trabajos del área del Jefe
+    // 3. Candidatos que postulan en trabajos del área del Jefe (incluye postulantes dinámicos de sus trabajos)
     const candidatosDelArea = useMemo(() => {
         if (!areaJefeId && !nombreAreaJefe) return candidatos;
         const idsCandidatosEnPostulaciones = new Set(
@@ -209,7 +205,7 @@ function JefaturaPage({ onVolver }) {
             puestosDelArea.map((p) => (p.titulo || "").toLowerCase().trim()).filter(Boolean)
         );
 
-        return candidatos.filter((c) => {
+        const filtrados = candidatos.filter((c) => {
             if (idsCandidatosEnPostulaciones.has(Number(c.id))) return true;
             const rutCand = (c.rut || "").replace(/[.-]/g, "").trim().toLowerCase();
             if (rutCand && rutsEnPostulaciones.has(rutCand)) return true;
@@ -223,6 +219,43 @@ function JefaturaPage({ onVolver }) {
             if (cargoCand && titulosPuestosArea.has(cargoCand)) return true;
             return false;
         });
+
+        // Asegurar que todo postulante presente en postulacionesDelArea aparezca aunque no estuviera en el listado base
+        const idsPresentes = new Set(filtrados.map((c) => Number(c.id)));
+        const rutsPresentes = new Set(
+            filtrados.map((c) => (c.rut || "").replace(/[.-]/g, "").trim().toLowerCase()).filter(Boolean)
+        );
+        const adicionales = [];
+        for (const pos of postulacionesDelArea) {
+            const pid = Number(pos.candidatoId);
+            const prut = (pos.candidatoRut || pos.rut || "").replace(/[.-]/g, "").trim().toLowerCase();
+            if ((pid && idsPresentes.has(pid)) || (prut && rutsPresentes.has(prut))) continue;
+            if (pid) idsPresentes.add(pid);
+            if (prut) rutsPresentes.add(prut);
+            adicionales.push({
+                id: pid || pos.id,
+                rut: pos.candidatoRut || pos.rut || "",
+                nombre: pos.candidatoNombre || pos.nombre || "Postulante",
+                nombres: pos.nombres || "",
+                apellidos: pos.apellidos || "",
+                email: pos.candidatoEmail || pos.email || "",
+                telefono: pos.candidatoTelefono || pos.telefono || "",
+                direccion: pos.direccion || "",
+                comuna: pos.comuna || pos.puestoPlanta || pos.planta || "",
+                planta: pos.puestoPlanta || pos.planta || "",
+                cargo: pos.puestoTitulo || pos.cargo || "",
+                familiaCargo: pos.puestoFamilia || pos.familiaCargo || nombreAreaJefe || "",
+                fecha_nacimiento: pos.fecha_nacimiento || "",
+                cv_pdf: pos.cv_pdf || pos.cvArchivo || "",
+                cvDataUrl: pos.cvDataUrl || "",
+                documentos: Array.isArray(pos.documentos) ? pos.documentos : [],
+                estado: pos.estado || "Pendiente",
+                evaluador: pos.evaluadorAsignado || pos.evaluador || "Sin asignar",
+                fecha: pos.fechaPostulacion || pos.fecha || new Date(),
+            });
+        }
+
+        return [...adicionales, ...filtrados];
     }, [candidatos, postulacionesDelArea, puestosDelArea, areaJefeId, nombreAreaJefe]);
 
     // 4. Informes de candidatos pertenecientes al área del Jefe
@@ -457,6 +490,7 @@ function JefaturaPage({ onVolver }) {
     };
 
     const handleCambiarEstadoInforme = async (id, nuevoEstado) => {
+        const infObjetivo = informes.find((inf) => inf.id === id);
         try {
             const actualizado = await api.cambiarEstadoSolicitudInforme(id, nuevoEstado);
             setInformes((prev) => {
@@ -479,6 +513,28 @@ function JefaturaPage({ onVolver }) {
                 return actualizados;
             });
         }
+        if (nuevoEstado === "En proceso" && infObjetivo) {
+            setCandidatos((prev) => {
+                const actualizados = prev.map((c) =>
+                    Number(c.id) === Number(infObjetivo.candidatoId) ||
+                    (infObjetivo.candidatoNombre && c.nombre?.toLowerCase().trim() === infObjetivo.candidatoNombre.toLowerCase().trim())
+                        ? { ...c, estado: "En proceso" }
+                        : c
+                );
+                guardarCandidatosGlobales(actualizados);
+                return actualizados;
+            });
+            setPostulaciones((prev) => {
+                const list = prev.map((p) =>
+                    Number(p.id) === Number(infObjetivo.postulacionId) ||
+                    Number(p.candidatoId) === Number(infObjetivo.candidatoId)
+                        ? { ...p, estado: "En proceso" }
+                        : p
+                );
+                guardarPostulacionesGlobales(list);
+                return list;
+            });
+        }
     };
 
     const indicadores = useMemo(() => {
@@ -491,38 +547,6 @@ function JefaturaPage({ onVolver }) {
         ];
     }, [candidatosDelArea, puestosDelArea, informesDelArea.length]);
 
-    const solicitudesFiltradas = useMemo(() => {
-        return aplicarFiltros(candidatosDelArea, {
-            busqueda,
-            filtroEstado,
-            filtroPlanta,
-            filtroEvaluador,
-        });
-    }, [candidatosDelArea, busqueda, filtroEstado, filtroPlanta, filtroEvaluador]);
-
-    const handleLimpiarFiltros = () => {
-        setBusqueda("");
-        setFiltroEstado("todos");
-        setFiltroPlanta("todas");
-        setFiltroEvaluador("todos");
-    };
-
-    const propsFiltros = {
-        busqueda,
-        onBusquedaChange: setBusqueda,
-        filtroEstado,
-        onFiltroEstadoChange: setFiltroEstado,
-        filtroPlanta,
-        onFiltroPlantaChange: setFiltroPlanta,
-        filtroEvaluador,
-        onFiltroEvaluadorChange: setFiltroEvaluador,
-        plantasDisponibles: PLANTAS_DISPONIBLES,
-        evaluadoresDisponibles: EVALUADORES_DISPONIBLES,
-        totalResultados: solicitudesFiltradas.length,
-        totalOriginal: candidatosDelArea.length,
-        onLimpiarFiltros: handleLimpiarFiltros,
-    };
-
     return (
         <main style={{ backgroundColor: "#f3f6f9", fontFamily: "'Segoe UI', system-ui, -apple-system, Arial, sans-serif", padding: "20px", minHeight: "100vh" }}>
             <HeaderRoles
@@ -533,7 +557,6 @@ function JefaturaPage({ onVolver }) {
                 tabs={[
                     { id: "dashboard", label: "Dashboard Operativo" },
                     { id: "puestos", label: "Ofertas de Trabajo" },
-                    { id: "postulantes", label: "Lista de Postulantes" },
                     { id: "postulantesPorPuesto", label: "Lista de Candidatos" },
                     { id: "entrevistas", label: "Calendario y Citaciones" },
                     { id: "informes", label: "Informes de Candidatos" },
@@ -573,27 +596,12 @@ function JefaturaPage({ onVolver }) {
 
                     <GrillaIndicadores indicadores={indicadores} />
 
-                    <PanelSolicitudes
-                        anchoCompleto
-                        encabezado={
-                            <EncabezadoRegistro
-                                subtitulo={`Supervisión y trazabilidad de postulantes en trabajos del área ${nombreAreaJefe || "asignada"}`}
-                            />
-                        }
-                        filtros={propsFiltros}
-                        solicitudes={solicitudesFiltradas}
-                        mensajeVacio="No se encontraron candidatos del área con los filtros aplicados."
-                        onDetalle={setSolicitudSeleccionada}
+                    <GestionCandidatosView
+                        candidatos={candidatosDelArea}
+                        rolActual={rolActual}
+                        onVerDetalle={setSolicitudSeleccionada}
                     />
                 </>
-            )}
-
-            {tabActiva === "postulantes" && (
-                <GestionCandidatosView
-                    candidatos={candidatosDelArea}
-                    rolActual={rolActual}
-                    onVerDetalle={setSolicitudSeleccionada}
-                />
             )}
 
             {tabActiva === "entrevistas" && (

@@ -13,6 +13,9 @@ router.get("/", verificarToken, verificarRol(["analista", "evaluador", "jefatura
 // GET /api/candidatos/:id/cv (Descarga de CV desde carpeta privada en servidor)
 router.get("/:id/cv", opcionalToken, candidatosController.descargarCv);
 
+// GET /api/candidatos/:id/documentos/:archivo (Descarga de PDF adicional del postulante)
+router.get("/:id/documentos/:archivo", opcionalToken, candidatosController.descargarDocumento);
+
 // GET /api/candidatos/:id (Empleados autorizados o el propio candidato)
 router.get("/:id", verificarToken, candidatosController.obtenerPorId);
 

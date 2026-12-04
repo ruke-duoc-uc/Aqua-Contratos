@@ -300,6 +300,7 @@ export const db = {
         const fecha_nacimiento = datos.fecha_nacimiento || "";
         const cv_pdf = datos.cv_pdf?.trim() || "";
         const cvDataUrl = datos.cvDataUrl || "";
+        const documentos = Array.isArray(datos.documentos) ? datos.documentos : [];
 
         const nuevoId = await siguienteIdMongo(CandidatoModel, memoryStoreCandidatos);
 
@@ -314,6 +315,7 @@ export const db = {
             fecha_nacimiento,
             cv_pdf,
             cvDataUrl,
+            documentos,
             email,
             telefono,
             especialidad: (datos.especialidad || cargo).trim(),
@@ -348,7 +350,7 @@ export const db = {
         const numId = Number(id);
         const camposValidos = [
             "nombre", "nombres", "apellidos", "rut", "direccion", "comuna",
-            "fecha_nacimiento", "cv_pdf", "cvDataUrl", "email", "telefono",
+            "fecha_nacimiento", "cv_pdf", "cvDataUrl", "documentos", "email", "telefono",
             "especialidad", "planta", "cargo", "familiaCargo", "evaluador",
             "estado", "antecedentes", "infoMedica", "experienciaLaboral",
             "resultadoPsicologico", "fechaEvaluacion", "conclusiones",
@@ -681,6 +683,7 @@ export const db = {
                 cv_pdf: c?.cv_pdf,
                 cvArchivo: c?.cv_pdf,
                 cvDataUrl: c?.cvDataUrl,
+                documentos: Array.isArray(c?.documentos) ? c.documentos : [],
                 candidatoEspecialidad: c?.especialidad,
                 especialidad: c?.especialidad,
                 candidatoInfoMedica: c?.infoMedica,
@@ -1344,22 +1347,33 @@ export const db = {
 
     async actualizarEstadoSolicitudInforme(id, estado) {
         const numId = Number(id);
+        let informeActualizado = null;
         if (this.isUsingMongo()) {
             const doc = await SolicitudInformeModel.findOneAndUpdate(
                 { id: numId },
                 { $set: { estado } },
                 { new: true }
             );
-            return doc ? this._normalizarInforme(doc.toJSON()) : null;
+            informeActualizado = doc ? this._normalizarInforme(doc.toJSON()) : null;
+        } else {
+            const idx = (memoryStoreInformes || []).findIndex((i) => Number(i.id) === numId);
+            if (idx !== -1) {
+                memoryStoreInformes[idx].estado = estado;
+                persistJson("informes");
+                informeActualizado = this._normalizarInforme(memoryStoreInformes[idx]);
+            }
         }
 
-        const idx = (memoryStoreInformes || []).findIndex((i) => Number(i.id) === numId);
-        if (idx !== -1) {
-            memoryStoreInformes[idx].estado = estado;
-            persistJson("informes");
-            return this._normalizarInforme(memoryStoreInformes[idx]);
+        if (informeActualizado && estado === "En proceso") {
+            if (informeActualizado.candidatoId) {
+                await this.actualizarCandidato(informeActualizado.candidatoId, { estado: "En proceso" });
+            }
+            if (informeActualizado.postulacionId) {
+                await this.actualizarPostulacion(informeActualizado.postulacionId, { estado: "En proceso" });
+            }
         }
-        return null;
+
+        return informeActualizado;
     },
 
     // ==================== RESTABLECER DEMO ====================

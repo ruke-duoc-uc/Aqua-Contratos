@@ -16,7 +16,7 @@ import PortalAuthPostulante from "../components/PortalAuthPostulante";
 import Icono from "../components/Icono";
 import LogoAquaChile from "../components/LogoAquaChile";
 import { api } from "../services/api";
-import { NARANJA, AZUL_MARINO_AQUA } from "../components/Estilos";
+import { AZUL_MARINO_AQUA } from "../components/Estilos";
 import GrillaIndicadores from "../components/GrillaIndicadores";
 import EstadoVacio from "../components/EstadoVacio";
 import { useState, useEffect, useMemo } from "react";
@@ -30,6 +30,7 @@ import {
 import {
     crearPostulacionGlobal,
     cargarPostulacionesGlobales,
+    guardarPostulacionesGlobales,
     EVENTO_ACTUALIZACION_POSTULACIONES,
 } from "../services/postulacionesStorage";
 import {
@@ -74,7 +75,6 @@ function CandidatoPage({ onVolver }) {
     const [puestoPostulandoId, setPuestoPostulandoId] = useState(null);
     const [busqueda, setBusqueda] = useState("");
     const [filtroPlanta, setFiltroPlanta] = useState("todas");
-    const [backendConectado, setBackendConectado] = useState(true);
     const [alertaExito, setAlertaExito] = useState("");
     const [alertaError, setAlertaError] = useState("");
 
@@ -109,7 +109,6 @@ function CandidatoPage({ onVolver }) {
                         return [...postulacionesRemotas, ...soloLocales];
                     });
                 }
-                if (isMounted) setBackendConectado(true);
             } catch {
                 if (isMounted) {
                     setPuestos(cargarPuestosGlobales());
@@ -341,6 +340,7 @@ function CandidatoPage({ onVolver }) {
                 cv_pdf: cvNombre,
                 cvArchivo: cvNombre,
                 cvDataUrl: candidatoActivo.cvDataUrl || "",
+                documentos: Array.isArray(candidatoActivo.documentos) ? candidatoActivo.documentos : [],
                 cargo: puesto.titulo,
                 especialidad: puesto.titulo,
                 familiaCargo: puesto.familiaCargo || "Operaciones Productivas",
@@ -412,6 +412,7 @@ function CandidatoPage({ onVolver }) {
                 cv_pdf: cvNombre,
                 cvArchivo: cvNombre,
                 cvDataUrl: candidatoActivo.cvDataUrl || "",
+                documentos: Array.isArray(candidatoActivo.documentos) ? candidatoActivo.documentos : [],
                 fechaPostulacion: new Date().toISOString(),
                 estado: "Recibida",
                 fase: "esperando respuesta",
@@ -685,6 +686,9 @@ function CandidatoPage({ onVolver }) {
                                     >
                                         <Icono nombre="fileText" size={14} />
                                         {candidatoActivo?.cv_pdf ? `CV en perfil: ${candidatoActivo.cv_pdf}` : "CV pendiente de subir en tu perfil"}
+                                        {Array.isArray(candidatoActivo?.documentos) && candidatoActivo.documentos.length > 0
+                                            ? ` · +${candidatoActivo.documentos.length} PDF`
+                                            : ""}
                                     </span>
                                     <button
                                         type="button"
@@ -726,7 +730,7 @@ function CandidatoPage({ onVolver }) {
                                         <input
                                             type="text"
                                             className="buscador-input"
-                                            placeholder="Buscar por cargo, cualidades, descripción o requisitos..."
+                                            placeholder="Buscar por cargo, etiquetas, descripción o requisitos..."
                                             value={busqueda}
                                             onChange={(e) => setBusqueda(e.target.value)}
                                             aria-label="Buscar ofertas laborales"

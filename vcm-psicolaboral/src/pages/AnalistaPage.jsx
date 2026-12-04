@@ -23,11 +23,8 @@ import GrillaIndicadores from "../components/GrillaIndicadores";
 import BannerEstadoBackend from "../components/BannerEstadoBackend";
 import AlertaExitoCerrable from "../components/AlertaExitoCerrable";
 import EncabezadoDashboard from "../components/EncabezadoDashboard.jsx";
-import EncabezadoRegistro from "../components/EncabezadoRegistro";
-import PanelSolicitudes from "../components/PanelSolicitudes";
 
-import { PLANTAS_DISPONIBLES, EVALUADORES_DISPONIBLES } from "../utils/constantes";
-import { calcularIndicadores, aplicarFiltros } from "../utils/solicitudesUtils";
+import { calcularIndicadores } from "../utils/solicitudesUtils";
 
 function AnalistaPage({ onVolver }) {
     const rolActual = "analista";
@@ -62,12 +59,6 @@ function AnalistaPage({ onVolver }) {
             window.removeEventListener("storage", handleRecargar);
         };
     }, []);
-
-    // Filtros de búsqueda
-    const [busqueda, setBusqueda] = useState("");
-    const [filtroEstado, setFiltroEstado] = useState("todos");
-    const [filtroPlanta, setFiltroPlanta] = useState("todas");
-    const [filtroEvaluador, setFiltroEvaluador] = useState("todos");
 
     useEffect(() => {
         let isMounted = true;
@@ -207,22 +198,6 @@ function AnalistaPage({ onVolver }) {
 
     const indicadores = useMemo(() => calcularIndicadores(candidatos), [candidatos]);
 
-    const solicitudesFiltradas = useMemo(() => {
-        return aplicarFiltros(candidatos, {
-            busqueda,
-            filtroEstado,
-            filtroPlanta,
-            filtroEvaluador,
-        });
-    }, [candidatos, busqueda, filtroEstado, filtroPlanta, filtroEvaluador]);
-
-    const handleLimpiarFiltros = () => {
-        setBusqueda("");
-        setFiltroEstado("todos");
-        setFiltroPlanta("todas");
-        setFiltroEvaluador("todos");
-    };
-
 
     const handleGuardarCandidatoEditado = async (candidatoActualizado) => {
         try {
@@ -269,22 +244,6 @@ function AnalistaPage({ onVolver }) {
         }
     };
 
-    const propsFiltros = {
-        busqueda,
-        onBusquedaChange: setBusqueda,
-        filtroEstado,
-        onFiltroEstadoChange: setFiltroEstado,
-        filtroPlanta,
-        onFiltroPlantaChange: setFiltroPlanta,
-        filtroEvaluador,
-        onFiltroEvaluadorChange: setFiltroEvaluador,
-        plantasDisponibles: PLANTAS_DISPONIBLES,
-        evaluadoresDisponibles: EVALUADORES_DISPONIBLES,
-        totalResultados: solicitudesFiltradas.length,
-        totalOriginal: candidatos.length,
-        onLimpiarFiltros: handleLimpiarFiltros,
-    };
-
     return (
         <main style={{ backgroundColor: "#f3f6f9", fontFamily: "'Segoe UI', system-ui, -apple-system, Arial, sans-serif", padding: "20px", minHeight: "100vh" }}>
             <HeaderRoles
@@ -307,26 +266,13 @@ function AnalistaPage({ onVolver }) {
                     <EncabezadoDashboard subtitulo="Analista de Reclutamiento · Emisión y gestión integral de solicitudes"/>
                     <GrillaIndicadores indicadores={indicadores} />
 
-                    <PanelSolicitudes
-                        anchoCompleto
-                        encabezado={
-                            <EncabezadoRegistro subtitulo="Seguimiento de postulaciones y emisión de solicitudes" />
-                        }
-                        filtros={propsFiltros}
-                        solicitudes={solicitudesFiltradas}
-                        mensajeVacio="No se encontraron solicitudes con los filtros aplicados."
-                        onDetalle={setSolicitudSeleccionada}
+                    <GestionCandidatosView
+                        candidatos={candidatos}
+                        rolActual={rolActual}
+                        onVerDetalle={setSolicitudSeleccionada}
+                        onEditarCandidato={setCandidatoAEditar}
                     />
                 </>
-            )}
-
-            {tabActiva === "postulantes" && (
-                <GestionCandidatosView
-                    candidatos={candidatos}
-                    rolActual={rolActual}
-                    onVerDetalle={setSolicitudSeleccionada}
-                    onEditarCandidato={setCandidatoAEditar}
-                />
             )}
 
             {tabActiva === "entrevistas" && (

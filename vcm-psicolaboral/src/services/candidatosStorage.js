@@ -292,6 +292,7 @@ export function normalizarCandidato(item) {
         fecha_nacimiento: item.fecha_nacimiento || "",
         cv_pdf: cvArchivo,
         cvArchivo: cvArchivo,
+        documentos: Array.isArray(item.documentos) ? item.documentos : [],
         especialidad: item.especialidad || item.cargo || "Postulante General",
         cargo: item.cargo || item.especialidad || "Postulante General",
         familiaCargo: item.familiaCargo || "Operaciones Productivas",
@@ -368,7 +369,19 @@ export function guardarCandidatosGlobales(candidatos) {
         localStorage.setItem(STORAGE_KEY_CANDIDATOS, JSON.stringify(candidatos));
         notificarCambioGlobal();
     } catch (e) {
-        console.error("Error al persistir candidatos en localStorage:", e);
+        // Si excede la cuota por DataURLs muy pesados, guardar metadatos sin dataUrl pesado para no perder cambios
+        try {
+            const ligeros = (candidatos || []).map((c) => ({
+                ...c,
+                documentos: Array.isArray(c.documentos)
+                    ? c.documentos.map((d) => ({ ...d, dataUrl: "" }))
+                    : [],
+            }));
+            localStorage.setItem(STORAGE_KEY_CANDIDATOS, JSON.stringify(ligeros));
+            notificarCambioGlobal();
+        } catch {
+            console.error("Error al persistir candidatos en localStorage:", e);
+        }
     }
 }
 
@@ -561,12 +574,62 @@ export async function registrarCuentaPostulante(datos) {
         }
         desdeBackend = true;
     } catch (error) {
-        console.error("Error al registrar cuenta de postulante en backend:", error);
-        throw new Error(
-            error.mensaje ||
-            error.message ||
-            "No fue posible guardar el usuario en la base de datos central de AquaChile. Por favor verifica los datos ingresados o intenta nuevamente."
-        );
+        if (error?.status === 400 || error?.status === 409) {
+            throw new Error(error.mensaje || error.message || "Los datos ingresados ya se encuentran registrados o son inválidos.");
+        }
+
+        // Fallback local cuando el backend no está disponible (ej. 502 Bad Gateway / sin conexión)
+        console.warn("Backend no disponible al registrar postulante, usando almacenamiento local:", error?.message);
+
+        const usuariosExistentes = cargarUsuariosPostulantesLocales();
+        if (usuariosExistentes.some((u) => (u.email || "").toLowerCase() === emailLimpio)) {
+            throw new Error(`El correo electrónico ${emailLimpio} ya se encuentra registrado.`);
+        }
+
+        const candidatosExistentes = cargarCandidatosGlobales();
+        if (candidatosExistentes.some((c) => limpiarRut(c.rut) === limpiarRut(rutLimpio))) {
+            throw new Error(`Ya existe un postulante registrado con el RUT ${rutLimpio}.`);
+        }
+
+        const nuevoCandidatoId =
+            candidatosExistentes.length > 0
+                ? Math.max(...candidatosExistentes.map((c) => Number(c.id) || 0)) + 1
+                : 1;
+        const nuevoUsuarioId =
+            usuariosExistentes.length > 0
+                ? Math.max(...usuariosExistentes.map((u) => Number(u.id) || 0)) + 1
+                : 1;
+
+        candidatoCreado = normalizarCandidato({
+            id: nuevoCandidatoId,
+            nombre: nombreCompleto,
+            nombres: nombresLimpio,
+            apellidos: apellidosLimpio,
+            rut: rutLimpio,
+            email: emailLimpio,
+            telefono: datos.telefono || "",
+            direccion: datos.direccion || "",
+            comuna: datos.comuna || "",
+            planta: datos.comuna || "Puerto Montt",
+            fecha_nacimiento: datos.fecha_nacimiento || "",
+            cv_pdf: datos.cv_pdf || "",
+            cvDataUrl: datos.cvDataUrl || "",
+            especialidad: "Postulante Registrado",
+            cargo: "Postulante Registrado",
+            consentimientoPrivacidad: datos.consentimientoPrivacidad !== false,
+            estado: "Pendiente",
+            resultadoPsicologico: "Pendiente",
+        });
+
+        usuarioCreado = {
+            id: nuevoUsuarioId,
+            email: emailLimpio,
+            rut: rutLimpio,
+            nombre: nombreCompleto,
+            rol: "candidato",
+            candidatoId: nuevoCandidatoId,
+        };
+        desdeBackend = false;
     }
 
     // Sincronizar con el catálogo local y lista de usuarios locales
@@ -669,7 +732,8 @@ export async function iniciarSesionPostulante({ identificador, password }) {
                 rut: usuarioEncontrado.rut || "",
             });
 
-        const { password: _, ...usuarioSinPass } = usuarioEncontrado;
+        const usuarioSinPass = { ...usuarioEncontrado };
+        delete usuarioSinPass.password;
         const sesion = {
             usuario: usuarioSinPass,
             candidato: perfil,

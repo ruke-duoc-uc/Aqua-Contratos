@@ -14,34 +14,43 @@ import {
 import { cargarCandidatosGlobales } from "../services/candidatosStorage";
 
 function PostulantesPorPuestoView({ postulaciones = [], candidatos = [], puestos: puestosProp, onVerDetalle }) {
-    const [puestos, setPuestos] = useState(() =>
-        Array.isArray(puestosProp) && puestosProp.length > 0 ? puestosProp : cargarPuestosGlobales()
+    const [puestosInternos, setPuestosInternos] = useState(cargarPuestosGlobales);
+    const puestos = useMemo(
+        () => (Array.isArray(puestosProp) ? puestosProp : puestosInternos),
+        [puestosProp, puestosInternos]
     );
     const [puestoSeleccionado, setPuestoSeleccionado] = useState("todos");
     const [busqueda, setBusqueda] = useState("");
     const [cargando, setCargando] = useState(false);
 
-    // Sincronizar si el padre pasa puestos actualizados
-    useEffect(() => {
-        if (Array.isArray(puestosProp) && puestosProp.length > 0) {
-            setPuestos(puestosProp);
-        }
-    }, [puestosProp]);
-
-    // Cargar puestos desde el backend con respaldo en el storage global
+    // Cargar puestos desde el backend solo si no fueron provistos filtrados por el padre
     useEffect(() => {
         let activo = true;
+        const handleRecargarPuestos = () => {
+            if (activo && !Array.isArray(puestosProp)) {
+                setPuestosInternos(cargarPuestosGlobales());
+            }
+        };
+        window.addEventListener(EVENTO_ACTUALIZACION_PUESTOS, handleRecargarPuestos);
+
+        if (Array.isArray(puestosProp)) {
+            return () => {
+                activo = false;
+                window.removeEventListener(EVENTO_ACTUALIZACION_PUESTOS, handleRecargarPuestos);
+            };
+        }
+
         async function cargar() {
             setCargando(true);
             try {
                 const datos = await api.getPuestos();
                 if (activo && Array.isArray(datos) && datos.length > 0) {
                     const fusionados = sincronizarPuestosConRemotos(datos);
-                    setPuestos(fusionados);
+                    setPuestosInternos(fusionados);
                 }
             } catch {
                 if (activo) {
-                    setPuestos(cargarPuestosGlobales());
+                    setPuestosInternos(cargarPuestosGlobales());
                 }
             } finally {
                 if (activo) setCargando(false);
@@ -49,15 +58,11 @@ function PostulantesPorPuestoView({ postulaciones = [], candidatos = [], puestos
         }
         cargar();
 
-        const handleRecargarPuestos = () => {
-            if (activo) setPuestos(cargarPuestosGlobales());
-        };
-        window.addEventListener(EVENTO_ACTUALIZACION_PUESTOS, handleRecargarPuestos);
         return () => {
             activo = false;
             window.removeEventListener(EVENTO_ACTUALIZACION_PUESTOS, handleRecargarPuestos);
         };
-    }, []);
+    }, [puestosProp]);
 
     const listaCandidatos = useMemo(() => {
         return Array.isArray(candidatos) && candidatos.length > 0
@@ -336,9 +341,11 @@ function PostulantesPorPuestoView({ postulaciones = [], candidatos = [], puestos
                                         </td>
                                         <td style={{ padding: "12px 14px" }}>{comuna}</td>
                                         <td style={{ padding: "12px 14px" }}>{fechaMostrar}</td>
-                                        <td style={{ padding: "12px 14px" }}>
+                                        <td style={{ padding: "12px 14px", whiteSpace: "nowrap" }}>
                                             <span
                                                 style={{
+                                                    display: "inline-block",
+                                                    whiteSpace: "nowrap",
                                                     padding: "4px 10px",
                                                     borderRadius: "12px",
                                                     fontSize: "12px",

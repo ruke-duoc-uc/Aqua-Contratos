@@ -101,7 +101,7 @@ function TarjetaOferta({
                     }}
                 >
                     <span style={{ ...ESTILO_ETIQUETA, fontSize: "11px", color: "#64748b" }}>
-                        Cualidades solicitadas
+                        Etiquetas
                     </span>
                     <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
                         {puesto.etiquetas.map((tag, idx) => (

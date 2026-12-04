@@ -228,6 +228,23 @@ export const candidatosController = {
 
             const candidatoActualizado = await dataStore.actualizarCandidato(idReal, req.body);
 
+            if (Array.isArray(req.body.documentos)) {
+                for (const doc of req.body.documentos) {
+                    if (doc?.dataUrl) {
+                        try {
+                            cvStorageService.guardarDocumentoEnCarpetaPrivada({
+                                candidatoId: idReal,
+                                nombre: candidatoActualizado?.nombre || candidatoExistente.nombre,
+                                archivo: doc.archivo || doc.nombre,
+                                dataUrl: doc.dataUrl,
+                            });
+                        } catch (errDoc) {
+                            console.warn("[candidatosController] Error al guardar documento PDF adicional:", errDoc.message);
+                        }
+                    }
+                }
+            }
+
             return res.status(200).json({
                 ok: true,
                 mensaje: "Perfil del candidato actualizado exitosamente.",
@@ -298,6 +315,30 @@ export const candidatosController = {
             return res.status(500).json({
                 ok: false,
                 mensaje: "Error interno al descargar el archivo de CV.",
+                error: error.message,
+            });
+        }
+    },
+
+    /**
+     * GET /api/candidatos/:id/documentos/:archivo
+     * Descarga un documento PDF adicional desde la carpeta privada del postulante
+     */
+    async descargarDocumento(req, res) {
+        try {
+            const { id, archivo } = req.params;
+            const infoDoc = cvStorageService.obtenerRutaDocumento(id, decodeURIComponent(archivo || ""));
+            if (!infoDoc.existe || !infoDoc.rutaArchivo) {
+                return res.status(404).json({
+                    ok: false,
+                    mensaje: "El documento PDF solicitado no existe en el servidor.",
+                });
+            }
+            return res.download(infoDoc.rutaArchivo, infoDoc.nombreArchivo);
+        } catch (error) {
+            return res.status(500).json({
+                ok: false,
+                mensaje: "Error interno al descargar el documento PDF.",
                 error: error.message,
             });
         }

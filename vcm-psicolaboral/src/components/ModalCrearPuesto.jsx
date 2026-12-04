@@ -273,12 +273,12 @@ function ModalCrearPuesto({
                         />
                     </div>
 
-                    {/* Apartado de Etiquetas / Cualidades Requeridas */}
+                    {/* Apartado de Etiquetas */}
                     <div>
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "4px" }}>
-                            <label style={estiloLabel}>Etiquetas de Cualidades Requeridas</label>
+                            <label style={estiloLabel}>Etiquetas</label>
                             <span style={{ fontSize: "11px", color: "#6c757d" }}>
-                                Seleccione cualidades o cree una nueva reutilizable
+                                Seleccione etiquetas o cree una nueva reutilizable
                             </span>
                         </div>
 
@@ -294,7 +294,7 @@ function ModalCrearPuesto({
                                         handleAgregarNuevaEtiqueta();
                                     }
                                 }}
-                                placeholder="Escriba una cualidad (ej: Liderazgo) y presione '+ Crear'..."
+                                placeholder="Escriba una etiqueta (ej: Liderazgo) y presione '+ Crear'..."
                                 style={{ ...estiloInput, flex: 1 }}
                             />
                             <button
@@ -365,7 +365,7 @@ function ModalCrearPuesto({
                         </div>
                         {form.etiquetas.length > 0 && (
                             <span style={{ fontSize: "12px", color: "#d35400", fontWeight: "600", marginTop: "4px", display: "inline-block" }}>
-                                {form.etiquetas.length} cualidad{form.etiquetas.length > 1 ? "es" : ""} seleccionada{form.etiquetas.length > 1 ? "s" : ""} para este puesto
+                                {form.etiquetas.length} etiqueta{form.etiquetas.length > 1 ? "s" : ""} seleccionada{form.etiquetas.length > 1 ? "s" : ""} para este puesto
                             </span>
                         )}
                     </div>

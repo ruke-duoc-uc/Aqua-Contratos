@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import CalendarioEntrevistas from "./CalendarioEntrevistas.jsx";
 import Icono from "./Icono.jsx";
-import { ESTILO_ETIQUETA, ESTILO_VALOR, NARANJA, NARANJA_OSCURO } from "./Estilos.jsx";
+import { ESTILO_ETIQUETA } from "./Estilos.jsx";
 import {
     construirUrlGoogleCalendar,
     cargarFechasEspecialesCalendario,

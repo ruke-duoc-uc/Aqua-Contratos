@@ -183,7 +183,8 @@ export async function iniciarSesionEmpleado({ email, password }) {
             throw new Error("Credenciales inválidas. Compruebe su correo y contraseña.");
         }
 
-        const { password: _, ...usuarioSinPass } = empleadoLocal;
+        const usuarioSinPass = { ...empleadoLocal };
+        delete usuarioSinPass.password;
         const sesion = {
             usuario: usuarioSinPass,
             desdeBackend: false,

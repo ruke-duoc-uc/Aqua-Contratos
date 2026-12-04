@@ -252,3 +252,50 @@ export function abrirCvDocumento(input) {
     `);
     win.document.close();
 }
+
+/**
+ * Abre un documento PDF adjunto del perfil del postulante (licencia profesional,
+ * examen de salud, certificado, etc.) en una nueva pestaña del navegador.
+ */
+export function abrirDocumentoPdf(doc, candidato = null) {
+    if (!doc) return;
+
+    const titulo = doc.nombre || doc.archivo || "Documento PDF";
+
+    if (doc.dataUrl) {
+        const win = window.open("", "_blank");
+        if (win) {
+            win.document.write(`
+                <!DOCTYPE html>
+                <html lang="es">
+                <head>
+                    <meta charset="UTF-8">
+                    <title>${titulo}</title>
+                    <style>
+                        body { margin: 0; padding: 0; background-color: #525659; display: flex; justify-content: center; height: 100vh; }
+                        iframe { width: 100%; height: 100%; border: none; }
+                    </style>
+                </head>
+                <body>
+                    <iframe src="${doc.dataUrl}" title="${titulo}"></iframe>
+                </body>
+                </html>
+            `);
+            win.document.close();
+            return;
+        }
+    }
+
+    if (candidato?.id && doc.archivo) {
+        const apiBase =
+            (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL) || "/api";
+        window.open(`${apiBase}/candidatos/${candidato.id}/documentos/${encodeURIComponent(doc.archivo)}`, "_blank");
+        return;
+    }
+
+    abrirCvDocumento({
+        ...(candidato || {}),
+        cv_pdf: doc.archivo || titulo,
+        antecedentes: `Documento adjunto: ${titulo} (${doc.tipo || "PDF"})`,
+    });
+}
