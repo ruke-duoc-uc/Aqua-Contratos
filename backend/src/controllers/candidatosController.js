@@ -5,6 +5,7 @@
 import { dataStore } from "../data/dataStore.js";
 import { enviarCorreosPostulacion } from "../services/emailService.js";
 import { cvStorageService } from "../services/cvStorageService.js";
+import { puedeAccederCandidato } from "../middlewares/authMiddleware.js";
 
 /**
  * Dispara las notificaciones por correo sin bloquear la respuesta HTTP.
@@ -48,6 +49,13 @@ export const candidatosController = {
     async obtenerPorId(req, res) {
         try {
             const { id } = req.params;
+            if (!puedeAccederCandidato(req.usuario, id)) {
+                return res.status(403).json({
+                    ok: false,
+                    mensaje: "Acceso denegado: No tienes permisos para consultar la ficha privada de este candidato.",
+                });
+            }
+
             const candidato = await dataStore.obtenerCandidatoPorId(id);
 
             if (!candidato) {
@@ -197,9 +205,18 @@ export const candidatosController = {
     async actualizar(req, res) {
         try {
             const { id } = req.params;
+            const esCandidatoPropio = req.usuario?.rol === "candidato";
+
+            if (esCandidatoPropio && Number(req.usuario.candidatoId) !== Number(id)) {
+                return res.status(403).json({
+                    ok: false,
+                    mensaje: "Acceso denegado: Solo puedes modificar tu propio perfil de postulante.",
+                });
+            }
+
             let candidatoExistente = await dataStore.obtenerCandidatoPorId(id);
 
-            const rutBuscado = req.body?.rut || req.usuario?.rut;
+            const rutBuscado = esCandidatoPropio ? null : (req.body?.rut || req.usuario?.rut);
             if (!candidatoExistente && rutBuscado) {
                 candidatoExistente = await dataStore.buscarCandidatoPorRut(rutBuscado);
             }
@@ -215,6 +232,12 @@ export const candidatosController = {
             }
 
             const idReal = candidatoExistente.id;
+            if (!puedeAccederCandidato(req.usuario, idReal)) {
+                return res.status(403).json({
+                    ok: false,
+                    mensaje: "Acceso denegado: No tienes permisos para modificar este candidato.",
+                });
+            }
 
             if (req.body.rut && req.body.rut !== candidatoExistente.rut) {
                 const rutColision = await dataStore.buscarCandidatoPorRut(req.body.rut);
@@ -226,7 +249,20 @@ export const candidatosController = {
                 }
             }
 
-            const candidatoActualizado = await dataStore.actualizarCandidato(idReal, req.body);
+            const payloadActualizar = { ...req.body };
+            if (esCandidatoPropio) {
+                // Evita que un candidato altere campos internos de evaluación psicolaboral
+                delete payloadActualizar.estado;
+                delete payloadActualizar.resultadoPsicologico;
+                delete payloadActualizar.evaluador;
+                delete payloadActualizar.fechaEvaluacion;
+                delete payloadActualizar.conclusiones;
+                delete payloadActualizar.fortalezas;
+                delete payloadActualizar.debilidades;
+                delete payloadActualizar.historial;
+            }
+
+            const candidatoActualizado = await dataStore.actualizarCandidato(idReal, payloadActualizar);
 
             if (Array.isArray(req.body.documentos)) {
                 for (const doc of req.body.documentos) {
@@ -294,6 +330,13 @@ export const candidatosController = {
     async descargarCv(req, res) {
         try {
             const { id } = req.params;
+            if (!puedeAccederCandidato(req.usuario, id)) {
+                return res.status(403).json({
+                    ok: false,
+                    mensaje: "Acceso denegado: No tienes permisos para descargar el CV privado de este candidato.",
+                });
+            }
+
             const candidato = await dataStore.obtenerCandidatoPorId(id);
             if (!candidato) {
                 return res.status(404).json({
@@ -327,6 +370,13 @@ export const candidatosController = {
     async descargarDocumento(req, res) {
         try {
             const { id, archivo } = req.params;
+            if (!puedeAccederCandidato(req.usuario, id)) {
+                return res.status(403).json({
+                    ok: false,
+                    mensaje: "Acceso denegado: No tienes permisos para descargar documentos privados de este candidato.",
+                });
+            }
+
             const infoDoc = cvStorageService.obtenerRutaDocumento(id, decodeURIComponent(archivo || ""));
             if (!infoDoc.existe || !infoDoc.rutaArchivo) {
                 return res.status(404).json({

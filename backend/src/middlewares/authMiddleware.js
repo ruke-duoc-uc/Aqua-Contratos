@@ -5,7 +5,44 @@
  */
 import jwt from "jsonwebtoken";
 
-const JWT_SECRET = process.env.JWT_SECRET || "aqua_contratos_secret_key_jwt_2026_super_seguro";
+export const DOMINIO_CORPORATIVO_AQUACHILE = "@aquachile.cl";
+export const ROLES_EMPLEADO = ["analista", "evaluador", "jefatura"];
+
+/**
+ * Obtiene la clave secreta JWT en tiempo de ejecución para respetar variables cargadas por dotenv.
+ */
+export function obtenerJwtSecret() {
+    return process.env.JWT_SECRET || "aqua_contratos_secret_key_jwt_2026_super_seguro";
+}
+
+/**
+ * Verifica que un correo pertenezca al dominio corporativo @aquachile.cl.
+ */
+export function esCorreoCorporativo(email) {
+    if (typeof email !== "string") return false;
+    const limpio = email.trim().toLowerCase();
+    return /^[^@\s]+@aquachile\.cl$/i.test(limpio);
+}
+
+/**
+ * Indica si el usuario autenticado corresponde a un funcionario interno autorizado.
+ */
+export function esEmpleadoAutorizado(usuario) {
+    return Boolean(usuario && ROLES_EMPLEADO.includes(usuario.rol));
+}
+
+/**
+ * Verifica que un usuario pueda acceder a la ficha o archivos privados de un candidato:
+ * los empleados internos tienen acceso según su rol, mientras un candidato solo a su propio ID.
+ */
+export function puedeAccederCandidato(usuario, candidatoIdObjetivo) {
+    if (!usuario) return false;
+    if (esEmpleadoAutorizado(usuario)) return true;
+    if (usuario.rol === "candidato" && usuario.candidatoId != null) {
+        return Number(usuario.candidatoId) === Number(candidatoIdObjetivo);
+    }
+    return false;
+}
 
 /**
  * Middleware obligatorio: valida que la petición contenga un Bearer token JWT válido.
@@ -21,7 +58,7 @@ export function verificarToken(req, res, next) {
 
     const token = authHeader.split(" ")[1];
     try {
-        const decoded = jwt.verify(token, JWT_SECRET);
+        const decoded = jwt.verify(token, obtenerJwtSecret());
         req.usuario = decoded;
         next();
     } catch (error) {
@@ -42,7 +79,7 @@ export function opcionalToken(req, res, next) {
     if (authHeader && authHeader.startsWith("Bearer ")) {
         const token = authHeader.split(" ")[1];
         try {
-            const decoded = jwt.verify(token, JWT_SECRET);
+            const decoded = jwt.verify(token, obtenerJwtSecret());
             req.usuario = decoded;
         } catch {
             // Ignorar en rutas con acceso público opcional

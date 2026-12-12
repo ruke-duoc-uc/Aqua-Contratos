@@ -6,10 +6,14 @@
 import { dataStore } from "../data/dataStore.js";
 import { cvStorageService } from "../services/cvStorageService.js";
 import jwt from "jsonwebtoken";
+import {
+    obtenerJwtSecret,
+    esCorreoCorporativo,
+    ROLES_EMPLEADO,
+    DOMINIO_CORPORATIVO_AQUACHILE,
+} from "../middlewares/authMiddleware.js";
 
-const JWT_SECRET = process.env.JWT_SECRET || "aqua_contratos_secret_key_jwt_2026_super_seguro";
-
-function generarToken(usuario) {
+function generarToken(usuario, extraClaims = {}) {
     return jwt.sign(
         {
             id: usuario.id,
@@ -18,8 +22,10 @@ function generarToken(usuario) {
             rol: usuario.rol,
             candidatoId: usuario.candidatoId || null,
             area_id: usuario.area_id !== undefined ? usuario.area_id : null,
+            authProvider: extraClaims.authProvider || "local-jwt",
+            ...extraClaims,
         },
-        JWT_SECRET,
+        obtenerJwtSecret(),
         { expiresIn: process.env.JWT_EXPIRATION || "24h" }
     );
 }
@@ -72,6 +78,13 @@ export const authController = {
                 return res.status(401).json({
                     ok: false,
                     mensaje: "Credenciales inválidas. Compruebe su correo/RUT y contraseña.",
+                });
+            }
+
+            if (ROLES_EMPLEADO.includes(usuario.rol) && !esCorreoCorporativo(usuario.email)) {
+                return res.status(403).json({
+                    ok: false,
+                    mensaje: `Acceso denegado: Las cuentas internas deben pertenecer al dominio corporativo ${DOMINIO_CORPORATIVO_AQUACHILE}.`,
                 });
             }
 
@@ -236,6 +249,83 @@ export const authController = {
             return res.status(500).json({
                 ok: false,
                 mensaje: "Error interno al registrar postulante.",
+                error: error.message,
+            });
+        }
+    },
+
+    /**
+     * GET /api/auth/entra-id/estado
+     * Expone el estado de la simulación académica de Microsoft Entra ID y la ruta de evolución corporativa.
+     */
+    estadoEntraId(req, res) {
+        return res.status(200).json({
+            ok: true,
+            datos: {
+                proveedor: "Microsoft Entra ID",
+                modo: "simulacion-academica-eft",
+                habilitado: true,
+                dominioCorporativo: DOMINIO_CORPORATIVO_AQUACHILE,
+                tenantSimulado: "aquachile.onmicrosoft.com",
+                rolesCorporativos: ROLES_EMPLEADO,
+                flujoProductivo: "En producción se integra vía OpenID Connect / OAuth 2.0 (@azure/msal-node y @azure/msal-react) validando id_token contra el tenant corporativo de AquaChile.",
+            },
+        });
+    },
+
+    /**
+     * POST /api/auth/entra-id/login
+     * Simulación funcional del flujo SSO corporativo con Microsoft Entra ID para cuentas @aquachile.cl.
+     */
+    async loginEntraId(req, res) {
+        try {
+            const { email } = req.body || {};
+            const emailNormalizado = (email || "").trim().toLowerCase();
+
+            if (!emailNormalizado) {
+                return res.status(400).json({
+                    ok: false,
+                    mensaje: "Debe ingresar su correo corporativo @aquachile.cl para autenticarse con Microsoft Entra ID.",
+                });
+            }
+
+            if (!esCorreoCorporativo(emailNormalizado)) {
+                return res.status(403).json({
+                    ok: false,
+                    mensaje: `Acceso corporativo rechazado: Microsoft Entra ID solo permite cuentas del dominio ${DOMINIO_CORPORATIVO_AQUACHILE}.`,
+                });
+            }
+
+            const usuario = await dataStore.obtenerUsuarioPorEmail(emailNormalizado);
+            if (!usuario || !ROLES_EMPLEADO.includes(usuario.rol)) {
+                return res.status(403).json({
+                    ok: false,
+                    mensaje: "La cuenta corporativa no se encuentra habilitada como funcionario interno en el directorio.",
+                });
+            }
+
+            const usuarioSeguro = { ...usuario };
+            delete usuarioSeguro.password;
+
+            const token = generarToken(usuarioSeguro, {
+                authProvider: "microsoft-entra-id-simulado",
+                tenant: "aquachile.onmicrosoft.com",
+            });
+
+            return res.status(200).json({
+                ok: true,
+                mensaje: `Sesión corporativa iniciada vía Microsoft Entra ID (Simulado) para ${usuarioSeguro.nombre}.`,
+                datos: {
+                    token,
+                    usuario: usuarioSeguro,
+                    perfilCandidato: null,
+                    metodoAutenticacion: "Microsoft Entra ID (Simulado)",
+                },
+            });
+        } catch (error) {
+            return res.status(500).json({
+                ok: false,
+                mensaje: "Error interno al simular autenticación corporativa con Microsoft Entra ID.",
                 error: error.message,
             });
         }

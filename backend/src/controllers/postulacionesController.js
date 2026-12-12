@@ -4,6 +4,8 @@
 import { dataStore } from "../data/dataStore.js";
 import { enviarCorreoCitacion } from "../services/emailService.js";
 import { crearCitacionGoogleCalendarConMeet } from "../services/googleCalendarService.js";
+import { cvStorageService } from "../services/cvStorageService.js";
+import { puedeAccederCandidato, esEmpleadoAutorizado } from "../middlewares/authMiddleware.js";
 
 export const postulacionesController = {
     /**
@@ -57,6 +59,28 @@ export const postulacionesController = {
                 });
             }
 
+            if (
+                req.usuario?.rol === "candidato" &&
+                Number(postulacion.candidatoId) !== Number(req.usuario.candidatoId)
+            ) {
+                return res.status(403).json({
+                    ok: false,
+                    mensaje: "Acceso denegado: No puedes consultar postulaciones de otro candidato.",
+                });
+            }
+
+            if (
+                req.usuario?.rol === "jefatura" &&
+                req.usuario?.area_id &&
+                postulacion.area_id &&
+                Number(postulacion.area_id) !== Number(req.usuario.area_id)
+            ) {
+                return res.status(403).json({
+                    ok: false,
+                    mensaje: "Acceso denegado: Esta postulación pertenece a otra área operativa.",
+                });
+            }
+
             return res.status(200).json({
                 ok: true,
                 datos: postulacion,
@@ -88,12 +112,45 @@ export const postulacionesController = {
                 direccion,
                 comuna,
                 cv_pdf,
+                cvDataUrl,
+                fecha_nacimiento,
             } = req.body;
 
             if (!puestoTrabajoId) {
                 return res.status(400).json({
                     ok: false,
                     mensaje: "El ID del puesto de trabajo es obligatorio.",
+                });
+            }
+
+            if (cvDataUrl) {
+                const validacionPdf = cvStorageService.validarArchivoPdf({
+                    cvDataUrl,
+                    nombreArchivo: cv_pdf,
+                });
+                if (!validacionPdf.valido) {
+                    return res.status(400).json({
+                        ok: false,
+                        mensaje: validacionPdf.mensaje,
+                    });
+                }
+            }
+
+            if (
+                req.usuario?.rol === "candidato" &&
+                candidatoId &&
+                Number(candidatoId) !== Number(req.usuario.candidatoId)
+            ) {
+                return res.status(403).json({
+                    ok: false,
+                    mensaje: "Acceso denegado: No puedes registrar una postulación a nombre de otro candidato.",
+                });
+            }
+
+            if (req.usuario?.rol === "jefatura") {
+                return res.status(403).json({
+                    ok: false,
+                    mensaje: "Acceso denegado: El rol jefatura no puede registrar postulaciones de candidatos.",
                 });
             }
 
@@ -109,27 +166,44 @@ export const postulacionesController = {
                 candidato = await dataStore.obtenerCandidatoPorId(req.usuario.candidatoId);
             }
 
-            // Si el candidato aún no existe en la base de datos (MongoDB), registrarlo automáticamente
-            if (!candidato && (rutBuscado || nombre || req.usuario)) {
+            // Si el candidato aún no existe (ej. postulación pública sin login), validarlo y registrarlo
+            if (!candidato) {
                 const nombreFinal =
-                    nombre ||
-                    `${nombres || ""} ${apellidos || ""}`.trim() ||
+                    (nombre || `${nombres || ""} ${apellidos || ""}`).trim() ||
                     req.usuario?.nombre ||
-                    "Postulante";
+                    "";
+                const rutFinal = (rutBuscado || "").trim();
+                const emailFinal = (email || req.usuario?.email || "").trim().toLowerCase();
+
+                if (!nombreFinal || !rutFinal || !emailFinal) {
+                    return res.status(400).json({
+                        ok: false,
+                        mensaje: "Para postular debes completar nombre completo, RUT y correo electrónico.",
+                    });
+                }
+
                 candidato = await dataStore.crearCandidato({
                     nombre: nombreFinal,
-                    nombres: nombres || "",
-                    apellidos: apellidos || "",
-                    rut: rutBuscado || "",
-                    email: email || req.usuario?.email || "",
+                    nombres: nombres || nombreFinal.split(" ")[0] || "",
+                    apellidos: apellidos || nombreFinal.split(" ").slice(1).join(" ") || "",
+                    rut: rutFinal,
+                    email: emailFinal,
                     telefono: telefono || "",
                     direccion: direccion || "",
                     comuna: comuna || "",
+                    fecha_nacimiento: fecha_nacimiento || "",
                     cv_pdf: cv_pdf || "",
+                    cvDataUrl: cvDataUrl || "",
                     cargo: "Postulante General",
                     especialidad: "Postulante General",
                     estado: "Pendiente",
                 });
+            } else if (cvDataUrl) {
+                await dataStore.actualizarCandidato(candidato.id, {
+                    ...(cv_pdf ? { cv_pdf } : {}),
+                    cvDataUrl,
+                });
+                candidato = await dataStore.obtenerCandidatoPorId(candidato.id);
             }
 
             if (!candidato) {
@@ -160,6 +234,28 @@ export const postulacionesController = {
                 evaluadorAsignado,
             });
 
+            // Crear automáticamente la carpeta privada única asociada a la oferta y postulación
+            let postulacionConCarpeta = nueva;
+            try {
+                const carpetaInfo = cvStorageService.crearCarpetaPostulacion({
+                    postulacionId: nueva.id,
+                    puestoTrabajoId: puesto.id,
+                    puestoTitulo: puesto.titulo,
+                    candidatoId: candidato.id,
+                    nombre: candidato.nombre,
+                    rut: candidato.rut,
+                    cvDataUrl: cvDataUrl || candidato.cvDataUrl || "",
+                    nombreArchivo: cv_pdf || candidato.cv_pdf || "",
+                });
+                postulacionConCarpeta = await dataStore.actualizarPostulacion(nueva.id, {
+                    codigoCarpeta: carpetaInfo.codigoCarpeta,
+                    rutaCarpetaPrivada: carpetaInfo.rutaRelativaCarpeta,
+                    rutaCvPrivado: carpetaInfo.rutaRelativaCv,
+                });
+            } catch (errCarpeta) {
+                console.warn("[postulacionesController] Error al crear carpeta privada:", errCarpeta.message);
+            }
+
             // Generar el informe psicolaboral en borrador automáticamente al registrar la postulación
             await dataStore.crearInformePsicolaboral({
                 postulacionId: nueva.id,
@@ -173,7 +269,7 @@ export const postulacionesController = {
             return res.status(201).json({
                 ok: true,
                 mensaje: `Postulación registrada exitosamente para el cargo '${puesto.titulo}' en planta '${puesto.planta}'.`,
-                datos: nueva,
+                datos: postulacionConCarpeta || nueva,
             });
         } catch (error) {
             if (error.codigo === "POSTULACION_DUPLICADA") {
@@ -474,6 +570,219 @@ export const postulacionesController = {
             return res.status(500).json({
                 ok: false,
                 mensaje: "Error interno al registrar la decisión final de contratación.",
+                error: error.message,
+            });
+        }
+    },
+
+    /**
+     * GET /api/postulaciones/:id/carpeta
+     * Consulta la carpeta privada única asociada a la postulación.
+     */
+    async obtenerCarpeta(req, res) {
+        try {
+            const { id } = req.params;
+            const postulacion = await dataStore.obtenerPostulacionPorId(id);
+            if (!postulacion) {
+                return res.status(404).json({ ok: false, mensaje: `Postulación con ID ${id} no encontrada.` });
+            }
+
+            if (!puedeAccederCandidato(req.usuario, postulacion.candidatoId)) {
+                return res.status(403).json({
+                    ok: false,
+                    mensaje: "Acceso denegado: No tienes permisos para consultar esta carpeta privada.",
+                });
+            }
+
+            const contenido = cvStorageService.obtenerContenidoCarpetaPostulacion({
+                codigoCarpeta: postulacion.codigoCarpeta,
+                postulacionId: postulacion.id,
+            });
+
+            const esEmpleado = esEmpleadoAutorizado(req.usuario);
+            return res.status(200).json({
+                ok: true,
+                datos: {
+                    postulacionId: postulacion.id,
+                    puestoTrabajoId: postulacion.puestoTrabajoId,
+                    codigoCarpeta: postulacion.codigoCarpeta || contenido.metadata?.codigoCarpeta || null,
+                    existe: contenido.existe,
+                    archivoCv: contenido.metadata?.archivoCv || postulacion.cv_pdf || null,
+                    archivoInforme: esEmpleado ? (contenido.metadata?.archivoInforme || postulacion.archivoInforme || null) : null,
+                    transcripcionAutorizada: esEmpleado ? Boolean(postulacion.transcripcionAutorizada || contenido.metadata?.transcripcionAutorizada) : false,
+                    archivoTranscripcion: esEmpleado ? (contenido.metadata?.archivoTranscripcion || postulacion.archivoTranscripcion || null) : null,
+                    archivos: esEmpleado
+                        ? contenido.archivos
+                        : contenido.archivos.filter((a) => a === contenido.metadata?.archivoCv),
+                },
+            });
+        } catch (error) {
+            return res.status(500).json({
+                ok: false,
+                mensaje: "Error interno al consultar la carpeta privada de la postulación.",
+                error: error.message,
+            });
+        }
+    },
+
+    /**
+     * GET /api/postulaciones/:id/carpeta/cv
+     * Descarga autorizada del CV almacenado en la carpeta privada de la postulación.
+     */
+    async descargarCvCarpeta(req, res) {
+        try {
+            const { id } = req.params;
+            const postulacion = await dataStore.obtenerPostulacionPorId(id);
+            if (!postulacion) {
+                return res.status(404).json({ ok: false, mensaje: `Postulación con ID ${id} no encontrada.` });
+            }
+
+            if (!puedeAccederCandidato(req.usuario, postulacion.candidatoId)) {
+                return res.status(403).json({
+                    ok: false,
+                    mensaje: "Acceso denegado: No tienes permisos para descargar este CV.",
+                });
+            }
+
+            const contenido = cvStorageService.obtenerContenidoCarpetaPostulacion({
+                codigoCarpeta: postulacion.codigoCarpeta,
+                postulacionId: postulacion.id,
+            });
+
+            const nombreCv = contenido.metadata?.archivoCv || postulacion.cv_pdf;
+            if (contenido.existe && nombreCv) {
+                const archivoInfo = cvStorageService.obtenerArchivoCarpetaPostulacion({
+                    codigoCarpeta: postulacion.codigoCarpeta,
+                    postulacionId: postulacion.id,
+                    nombreArchivo: nombreCv,
+                });
+                if (archivoInfo.existe) {
+                    return res.download(archivoInfo.rutaArchivo, archivoInfo.nombreArchivo);
+                }
+            }
+
+            const candidato = await dataStore.obtenerCandidatoPorId(postulacion.candidatoId);
+            const fallbackCv = cvStorageService.obtenerRutaCv(postulacion.candidatoId, candidato);
+            if (!fallbackCv.existe) {
+                return res.status(404).json({ ok: false, mensaje: "No se encontró archivo de CV para esta postulación." });
+            }
+            return res.download(fallbackCv.rutaArchivo, fallbackCv.nombreArchivo);
+        } catch (error) {
+            return res.status(500).json({
+                ok: false,
+                mensaje: "Error interno al descargar el CV de la carpeta privada.",
+                error: error.message,
+            });
+        }
+    },
+
+    /**
+     * POST /api/postulaciones/:id/carpeta/transcripcion
+     * Almacena anotaciones o transcripción en tiempo real de entrevista previa autorización explícita.
+     */
+    async guardarTranscripcion(req, res) {
+        try {
+            const { id } = req.params;
+            const { contenido, autorizacionTranscripcion } = req.body || {};
+
+            const postulacion = await dataStore.obtenerPostulacionPorId(id);
+            if (!postulacion) {
+                return res.status(404).json({ ok: false, mensaje: `Postulación con ID ${id} no encontrada.` });
+            }
+
+            // Si la postulación semilla no tenía carpeta aún, inicializarla para mantener consistencia
+            let codigoCarpeta = postulacion.codigoCarpeta;
+            if (!codigoCarpeta) {
+                const cand = await dataStore.obtenerCandidatoPorId(postulacion.candidatoId);
+                const carpetaInfo = cvStorageService.crearCarpetaPostulacion({
+                    postulacionId: postulacion.id,
+                    puestoTrabajoId: postulacion.puestoTrabajoId,
+                    puestoTitulo: postulacion.puestoTitulo || postulacion.cargo,
+                    candidatoId: postulacion.candidatoId,
+                    nombre: cand?.nombre || postulacion.candidatoNombre,
+                    rut: cand?.rut || postulacion.rut,
+                    cvDataUrl: cand?.cvDataUrl || "",
+                    nombreArchivo: cand?.cv_pdf || postulacion.cv_pdf || "",
+                });
+                codigoCarpeta = carpetaInfo.codigoCarpeta;
+                await dataStore.actualizarPostulacion(postulacion.id, {
+                    codigoCarpeta,
+                    rutaCarpetaPrivada: carpetaInfo.rutaRelativaCarpeta,
+                    rutaCvPrivado: carpetaInfo.rutaRelativaCv,
+                });
+            }
+
+            const resultado = cvStorageService.guardarTranscripcionEnCarpetaPostulacion({
+                codigoCarpeta,
+                postulacionId: postulacion.id,
+                contenido,
+                autor: req.usuario?.nombre || "Evaluador",
+                autorizada: autorizacionTranscripcion === true,
+            });
+
+            if (!resultado.ok) {
+                return res.status(400).json({ ok: false, mensaje: resultado.mensaje, codigo: resultado.codigo });
+            }
+
+            const actualizada = await dataStore.actualizarPostulacion(postulacion.id, {
+                transcripcionAutorizada: true,
+                archivoTranscripcion: resultado.archivoTranscripcion,
+            });
+
+            return res.status(200).json({
+                ok: true,
+                mensaje: "Anotaciones / transcripción almacenadas con autorización en la carpeta privada.",
+                datos: {
+                    archivoTranscripcion: resultado.archivoTranscripcion,
+                    postulacion: actualizada,
+                },
+            });
+        } catch (error) {
+            return res.status(500).json({
+                ok: false,
+                mensaje: "Error interno al guardar la transcripción de la entrevista.",
+                error: error.message,
+            });
+        }
+    },
+
+    /**
+     * GET /api/postulaciones/:id/carpeta/transcripcion
+     * Descarga autorizada (solo empleados) del archivo de anotaciones/transcripción.
+     */
+    async descargarTranscripcion(req, res) {
+        try {
+            const { id } = req.params;
+            const postulacion = await dataStore.obtenerPostulacionPorId(id);
+            if (!postulacion) {
+                return res.status(404).json({ ok: false, mensaje: `Postulación con ID ${id} no encontrada.` });
+            }
+
+            const contenido = cvStorageService.obtenerContenidoCarpetaPostulacion({
+                codigoCarpeta: postulacion.codigoCarpeta,
+                postulacionId: postulacion.id,
+            });
+
+            const archivoTx = postulacion.archivoTranscripcion || contenido.metadata?.archivoTranscripcion;
+            if (!archivoTx) {
+                return res.status(404).json({ ok: false, mensaje: "Esta postulación no tiene archivo de transcripción registrado." });
+            }
+
+            const archivoInfo = cvStorageService.obtenerArchivoCarpetaPostulacion({
+                codigoCarpeta: postulacion.codigoCarpeta,
+                postulacionId: postulacion.id,
+                nombreArchivo: archivoTx,
+            });
+
+            if (!archivoInfo.existe) {
+                return res.status(404).json({ ok: false, mensaje: "Archivo de transcripción no encontrado en la carpeta privada." });
+            }
+
+            return res.download(archivoInfo.rutaArchivo, archivoInfo.nombreArchivo);
+        } catch (error) {
+            return res.status(500).json({
+                ok: false,
+                mensaje: "Error interno al descargar la transcripción.",
                 error: error.message,
             });
         }

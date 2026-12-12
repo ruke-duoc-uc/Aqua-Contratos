@@ -20,6 +20,12 @@ const STORAGE_KEY_SESION_EMPLEADO = "aqua_sesion_empleado";
  * "candidato" (ese rol usa el Portal de Postulantes).
  */
 export const ROLES_EMPLEADO = ["analista", "evaluador", "jefatura"];
+export const DOMINIO_CORPORATIVO = "@aquachile.cl";
+
+export function esCorreoCorporativoAquaChile(email) {
+    if (typeof email !== "string") return false;
+    return /^[^@\s]+@aquachile\.cl$/i.test(email.trim().toLowerCase());
+}
 
 /**
  * Ruta del frontend a la que se envía cada rol después de iniciar sesión.
@@ -125,9 +131,13 @@ export function cerrarSesionEmpleado() {
 export async function iniciarSesionEmpleado({ email, password }) {
     const emailLimpio = (email || "").trim().toLowerCase();
 
-    // Validación básica antes de golpear la API.
+    // Validación básica y de dominio corporativo antes de golpear la API.
     if (!emailLimpio || !password) {
         throw new Error("Debes ingresar tu correo corporativo y tu contraseña.");
+    }
+
+    if (!esCorreoCorporativoAquaChile(emailLimpio)) {
+        throw new Error(`El acceso interno requiere una cuenta corporativa del dominio ${DOMINIO_CORPORATIVO}.`);
     }
 
     try {
@@ -167,6 +177,7 @@ export async function iniciarSesionEmpleado({ email, password }) {
     } catch (error) {
         if (
             error.status === 401 ||
+            error.status === 403 ||
             error.status === 400 ||
             error.message?.includes("Portal de Postulantes") ||
             error.message?.includes("permisos para acceder")
@@ -187,6 +198,64 @@ export async function iniciarSesionEmpleado({ email, password }) {
         delete usuarioSinPass.password;
         const sesion = {
             usuario: usuarioSinPass,
+            desdeBackend: false,
+        };
+
+        guardarSesionEmpleado(sesion);
+        return sesion;
+    }
+}
+
+/**
+ * Simulación funcional de acceso corporativo mediante Microsoft Entra ID (SSO @aquachile.cl).
+ */
+export async function iniciarSesionEntraId({ email }) {
+    const emailLimpio = (email || "").trim().toLowerCase();
+
+    if (!emailLimpio) {
+        throw new Error("Debes ingresar o seleccionar tu correo corporativo @aquachile.cl para continuar con Microsoft Entra ID.");
+    }
+
+    if (!esCorreoCorporativoAquaChile(emailLimpio)) {
+        throw new Error(`Microsoft Entra ID corporativo solo autoriza cuentas con dominio ${DOMINIO_CORPORATIVO}.`);
+    }
+
+    try {
+        const respuesta = await api.loginEntraId(emailLimpio);
+        const usuario = respuesta?.usuario;
+
+        if (!usuario || !ROLES_EMPLEADO.includes(usuario.rol)) {
+            throw new Error("La cuenta corporativa no tiene un rol interno habilitado.");
+        }
+
+        const sesion = {
+            usuario,
+            token: respuesta?.token || null,
+            metodoAutenticacion: respuesta?.metodoAutenticacion || "Microsoft Entra ID (Simulado)",
+            desdeBackend: true,
+        };
+
+        guardarSesionEmpleado(sesion);
+        return sesion;
+    } catch (error) {
+        if (error.status === 400 || error.status === 401 || error.status === 403) {
+            throw error;
+        }
+
+        const empleadoLocal = USUARIOS_EMPLEADOS_BASE.find(
+            (u) => u.email.toLowerCase() === emailLimpio
+        );
+
+        if (!empleadoLocal) {
+            throw new Error("Cuenta corporativa no encontrada en el directorio local de AquaChile.");
+        }
+
+        const usuarioSinPass = { ...empleadoLocal };
+        delete usuarioSinPass.password;
+        const sesion = {
+            usuario: usuarioSinPass,
+            token: null,
+            metodoAutenticacion: "Microsoft Entra ID (Simulado Local)",
             desdeBackend: false,
         };
 

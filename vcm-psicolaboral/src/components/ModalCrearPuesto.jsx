@@ -21,8 +21,15 @@ function ModalCrearPuesto({
         titulo: puestoInicial?.titulo || "",
         planta: puestoInicial?.planta || "",
         familiaCargo: puestoInicial?.familiaCargo || areaFija || "",
+        modalidad: puestoInicial?.modalidad || "Presencial",
         descripcion: puestoInicial?.descripcion || "",
+        funciones: puestoInicial?.funciones || "",
         requisitos: puestoInicial?.requisitos || "",
+        beneficios: puestoInicial?.beneficios || "",
+        remuneracion: puestoInicial?.remuneracion || "",
+        fechaPublicacion: puestoInicial?.fechaPublicacion || new Date().toISOString().split("T")[0],
+        fechaCierre: puestoInicial?.fechaCierre || "",
+        estado: puestoInicial?.estado || "Abierto",
         vacantes: puestoInicial?.vacantes || 1,
         etiquetas: Array.isArray(puestoInicial?.etiquetas) ? [...puestoInicial.etiquetas] : [],
     });
@@ -87,8 +94,15 @@ function ModalCrearPuesto({
                 planta: form.planta,
                 familiaCargo: areaFija || form.familiaCargo,
                 area_id: areaJefeId || puestoInicial?.area_id || null,
+                modalidad: form.modalidad,
                 descripcion: form.descripcion.trim(),
+                funciones: form.funciones.trim(),
                 requisitos: form.requisitos.trim(),
+                beneficios: form.beneficios.trim(),
+                remuneracion: form.remuneracion.trim(),
+                fechaPublicacion: form.fechaPublicacion,
+                fechaCierre: form.fechaCierre || null,
+                estado: form.estado || "Abierto",
                 etiquetas: form.etiquetas,
                 vacantes: Number(form.vacantes),
             };
@@ -249,14 +263,88 @@ function ModalCrearPuesto({
                         </div>
                     </div>
 
+                    {/* Modalidad + Remuneración */}
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                        <div>
+                            <label style={estiloLabel}>Modalidad</label>
+                            <select
+                                value={form.modalidad}
+                                onChange={(e) => handleChange("modalidad", e.target.value)}
+                                style={estiloInput}
+                            >
+                                <option value="Presencial">Presencial</option>
+                                <option value="Presencial · Turnos">Presencial · Turnos</option>
+                                <option value="Híbrida">Híbrida</option>
+                                <option value="Remota">Remota</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label style={estiloLabel}>Rango Salarial / Remuneración</label>
+                            <input
+                                type="text"
+                                value={form.remuneracion}
+                                onChange={(e) => handleChange("remuneracion", e.target.value)}
+                                placeholder="Ej: $950.000 - $1.150.000 líquido"
+                                style={estiloInput}
+                            />
+                        </div>
+                    </div>
+
+                    {/* Fechas + Estado inicial */}
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "12px" }}>
+                        <div>
+                            <label style={estiloLabel}>Fecha Publicación</label>
+                            <input
+                                type="date"
+                                value={form.fechaPublicacion}
+                                onChange={(e) => handleChange("fechaPublicacion", e.target.value)}
+                                style={estiloInput}
+                            />
+                        </div>
+                        <div>
+                            <label style={estiloLabel}>Fecha Cierre</label>
+                            <input
+                                type="date"
+                                value={form.fechaCierre}
+                                onChange={(e) => handleChange("fechaCierre", e.target.value)}
+                                style={estiloInput}
+                            />
+                        </div>
+                        <div>
+                            <label style={estiloLabel}>Estado de Publicación</label>
+                            <select
+                                value={form.estado}
+                                onChange={(e) => handleChange("estado", e.target.value)}
+                                style={estiloInput}
+                            >
+                                <option value="Abierto">Abierto (Publicado)</option>
+                                <option value="Borrador">Borrador (Privado)</option>
+                                <option value="Pausado">Pausado (Despublicado)</option>
+                                <option value="Cerrado">Cerrado</option>
+                            </select>
+                        </div>
+                    </div>
+
                     {/* Descripción */}
                     <div>
                         <label style={estiloLabel}>Descripción del Puesto</label>
                         <textarea
                             value={form.descripcion}
                             onChange={(e) => handleChange("descripcion", e.target.value)}
-                            placeholder="Describa las funciones y responsabilidades principales..."
-                            rows={3}
+                            placeholder="Resumen general del cargo y objetivo en planta..."
+                            rows={2}
+                            style={{ ...estiloInput, resize: "vertical" }}
+                        />
+                    </div>
+
+                    {/* Funciones */}
+                    <div>
+                        <label style={estiloLabel}>Funciones Principales</label>
+                        <textarea
+                            value={form.funciones}
+                            onChange={(e) => handleChange("funciones", e.target.value)}
+                            placeholder="Responsabilidades operativas y tareas clave del cargo..."
+                            rows={2}
                             style={{ ...estiloInput, resize: "vertical" }}
                         />
                     </div>
@@ -268,7 +356,19 @@ function ModalCrearPuesto({
                             value={form.requisitos}
                             onChange={(e) => handleChange("requisitos", e.target.value)}
                             placeholder="Experiencia, certificaciones, formación requerida..."
-                            rows={3}
+                            rows={2}
+                            style={{ ...estiloInput, resize: "vertical" }}
+                        />
+                    </div>
+
+                    {/* Beneficios */}
+                    <div>
+                        <label style={estiloLabel}>Beneficios Corporativos</label>
+                        <textarea
+                            value={form.beneficios}
+                            onChange={(e) => handleChange("beneficios", e.target.value)}
+                            placeholder="Ej: Bus de acercamiento, casino, seguro complementario de salud..."
+                            rows={2}
                             style={{ ...estiloInput, resize: "vertical" }}
                         />
                     </div>

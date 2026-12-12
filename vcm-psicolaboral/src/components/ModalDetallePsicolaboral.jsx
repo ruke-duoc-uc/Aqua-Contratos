@@ -537,10 +537,19 @@ export default function ModalDetallePsicolaboral({
                                     <span style={{ color: "#888", fontStyle: "italic" }}>Sin archivo CV adjunto</span>
                                 )}
 
-                                {/* Descarga física de currículum vitae */}
-                                <a
-                                    href={api.obtenerUrlDescargaCv(candidatoActivo.id)}
-                                    download={`CV_${candidatoActivo.nombre || "postulante"}.pdf`}
+                                {/* Descarga física autenticada de currículum vitae */}
+                                <button
+                                    type="button"
+                                    onClick={async () => {
+                                        try {
+                                            await api.descargarCvCandidato(
+                                                candidatoActivo.id,
+                                                candidatoActivo.cv_pdf || `CV_${candidatoActivo.nombre || "postulante"}.pdf`
+                                            );
+                                        } catch {
+                                            abrirCvDocumento(candidatoActivo);
+                                        }
+                                    }}
                                     className="btn btn-sm d-inline-flex align-items-center gap-2"
                                     style={{
                                         width: "100%",
@@ -558,11 +567,11 @@ export default function ModalDetallePsicolaboral({
                                         boxSizing: "border-box",
                                         display: "inline-flex",
                                     }}
-                                    title="Descargar copia del currículum en PDF"
+                                    title="Descargar copia del currículum en PDF (requiere sesión JWT autorizada)"
                                 >
                                     <Icono nombre="download" size={13} />
                                     Descargar CV (PDF)
-                                </a>
+                                </button>
                             </div>
 
                             {/* Documentos Adicionales en PDF (Licencias profesionales, Exámenes de salud, etc.) */}
@@ -624,9 +633,26 @@ export default function ModalDetallePsicolaboral({
                                                     >
                                                         Ver PDF
                                                     </button>
-                                                    <a
-                                                        href={doc.dataUrl || api.obtenerUrlDescargaDocumento(candidatoActivo.id, doc.archivo || doc.nombre)}
-                                                        download={doc.archivo || `${doc.nombre || "documento"}.pdf`}
+                                                    <button
+                                                        type="button"
+                                                        onClick={async () => {
+                                                            if (doc.dataUrl) {
+                                                                const a = document.createElement("a");
+                                                                a.href = doc.dataUrl;
+                                                                a.download = doc.archivo || `${doc.nombre || "documento"}.pdf`;
+                                                                a.click();
+                                                                return;
+                                                            }
+                                                            try {
+                                                                await api.descargarDocumentoCandidato(
+                                                                    candidatoActivo.id,
+                                                                    doc.archivo || doc.nombre,
+                                                                    doc.archivo || `${doc.nombre || "documento"}.pdf`
+                                                                );
+                                                            } catch {
+                                                                abrirDocumentoPdf(doc, candidatoActivo);
+                                                            }
+                                                        }}
                                                         style={{
                                                             padding: "4px 8px",
                                                             fontSize: "11.5px",
@@ -635,11 +661,11 @@ export default function ModalDetallePsicolaboral({
                                                             border: "1px solid #bbf7d0",
                                                             backgroundColor: "#f0fdf4",
                                                             color: "#166534",
-                                                            textDecoration: "none",
+                                                            cursor: "pointer",
                                                         }}
                                                     >
                                                         Descargar
-                                                    </a>
+                                                    </button>
                                                 </div>
                                             </div>
                                         ))}

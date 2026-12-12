@@ -92,6 +92,19 @@ export const api = {
         return res.datos;
     },
 
+    async getEstadoEntraId() {
+        const res = await request("/auth/entra-id/estado");
+        return res.datos;
+    },
+
+    async loginEntraId(email) {
+        const res = await request("/auth/entra-id/login", {
+            method: "POST",
+            body: JSON.stringify({ email }),
+        });
+        return res.datos;
+    },
+
     // ==================== PUESTOS DE TRABAJO (Ofertas Laborales) ====================
     async getPuestos({ busqueda, planta, familiaCargo, estado } = {}) {
         const params = new URLSearchParams();
@@ -227,6 +240,19 @@ export const api = {
         const res = await request(`/postulaciones/${id}/decision-final`, {
             method: "PATCH",
             body: JSON.stringify({ decisionFinal }),
+        });
+        return res.datos;
+    },
+
+    async getCarpetaPostulacion(postulacionId) {
+        const res = await request(`/postulaciones/${postulacionId}/carpeta`);
+        return res.datos;
+    },
+
+    async guardarTranscripcionPostulacion(postulacionId, { contenido, autorizacionTranscripcion }) {
+        const res = await request(`/postulaciones/${postulacionId}/carpeta/transcripcion`, {
+            method: "POST",
+            body: JSON.stringify({ contenido, autorizacionTranscripcion }),
         });
         return res.datos;
     },
@@ -435,5 +461,45 @@ export const api = {
 
     obtenerUrlDescargaDocumento(candidatoId, archivo) {
         return `${API_BASE_URL}/candidatos/${candidatoId}/documentos/${encodeURIComponent(archivo)}`;
+    },
+
+    async fetchArchivoAutenticado(url) {
+        const token = obtenerTokenSesion();
+        const response = await fetch(url, {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!response.ok) {
+            const errData = await response.json().catch(() => ({}));
+            const error = new Error(errData.mensaje || `Error HTTP ${response.status} al descargar archivo privado.`);
+            error.status = response.status;
+            throw error;
+        }
+        return response.blob();
+    },
+
+    async descargarCvCandidato(candidatoId, nombreArchivo = "CV_postulante.pdf") {
+        const blob = await this.fetchArchivoAutenticado(this.obtenerUrlDescargaCv(candidatoId));
+        const blobUrl = URL.createObjectURL(blob);
+        const enlace = document.createElement("a");
+        enlace.href = blobUrl;
+        enlace.download = nombreArchivo;
+        document.body.appendChild(enlace);
+        enlace.click();
+        enlace.remove();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+        return true;
+    },
+
+    async descargarDocumentoCandidato(candidatoId, archivo, nombreDescarga) {
+        const blob = await this.fetchArchivoAutenticado(this.obtenerUrlDescargaDocumento(candidatoId, archivo));
+        const blobUrl = URL.createObjectURL(blob);
+        const enlace = document.createElement("a");
+        enlace.href = blobUrl;
+        enlace.download = nombreDescarga || archivo || "documento.pdf";
+        document.body.appendChild(enlace);
+        enlace.click();
+        enlace.remove();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+        return true;
     },
 };

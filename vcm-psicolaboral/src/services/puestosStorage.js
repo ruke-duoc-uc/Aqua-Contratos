@@ -16,15 +16,23 @@ export const PUESTOS_BASE = [
         titulo: "Desarrollador Full Stack",
         planta: "Puerto Montt",
         familiaCargo: "Sistemas y TI",
+        modalidad: "Híbrida",
         descripcion:
             "Mantención y evolución de plataformas web corporativas y digitalización de procesos de planta.",
+        funciones:
+            "Desarrollar interfaces React, mantener APIs REST en Node.js y automatizar reportes operativos de planta.",
         requisitos:
             "Experiencia en React, Node.js y bases de datos relacionales. Deseable trabajo en equipo ágil.",
+        beneficios:
+            "Seguro complementario de salud, bono de conectividad, aguinaldos y horario flexible.",
+        remuneracion: "$1.450.000 - $1.750.000 líquido",
         etiquetas: ["React", "Node.js", "Trabajo en equipo", "Resolución de problemas"],
         vacantes: 2,
         estado: "Abierto",
         creadoPor: "Carlos Mendoza (Jefe TI)",
         fechaCreacion: "2026-10-01T08:30:00.000Z",
+        fechaPublicacion: "2026-10-01",
+        fechaCierre: "2026-12-30",
     },
     {
         id: 2,
@@ -32,15 +40,23 @@ export const PUESTOS_BASE = [
         titulo: "Prevencionista de Faena",
         planta: "Osorno",
         familiaCargo: "Calidad y Prevención de Riesgos",
+        modalidad: "Presencial",
         descripcion:
             "Supervisar el cumplimiento de normativas de seguridad, protocolos sanitarios y evaluación de riesgos en faena.",
+        funciones:
+            "Realizar inspecciones diarias en líneas húmedas, charlas de inducción ODI e investigación de incidentes.",
         requisitos:
             "Título de Ingeniero o Técnico en Prevención de Riesgos con registro SNS vigente. Experiencia en plantas de salmónidos.",
+        beneficios:
+            "Buses de acercamiento, casino corporativo, seguro de vida y capacitaciones certificadas.",
+        remuneracion: "$1.150.000 - $1.350.000 líquido",
         etiquetas: ["Prevención de riesgos", "Liderazgo", "Comunicación efectiva", "Resolución de problemas"],
         vacantes: 1,
         estado: "Abierto",
         creadoPor: "Mariana Almonacid (Jefa Prevención)",
         fechaCreacion: "2026-10-02T09:00:00.000Z",
+        fechaPublicacion: "2026-10-02",
+        fechaCierre: "2026-12-20",
     },
     {
         id: 3,
@@ -48,15 +64,23 @@ export const PUESTOS_BASE = [
         titulo: "Técnico de Mantenimiento",
         planta: "Puerto Varas",
         familiaCargo: "Mantenimiento Industrial",
+        modalidad: "Presencial · Turnos",
         descripcion:
             "Ejecución del plan de mantenimiento preventivo y correctivo en líneas de proceso y sistemas hidráulicos.",
+        funciones:
+            "Ejecutar mantenciones programadas en bombas, cintas transportadoras y equipos de refrigeración.",
         requisitos:
             "Técnico nivel superior en Mecánica Industrial o Electromecánica. Manejo de bombas y refrigeración.",
+        beneficios:
+            "Bonos de turno y producción, bus de acercamiento, ropa técnica y casino.",
+        remuneracion: "$950.000 - $1.150.000 líquido",
         etiquetas: ["Mecánica industrial", "Puntualidad", "Resolución de problemas", "Trabajo en equipo"],
         vacantes: 3,
         estado: "Abierto",
         creadoPor: "Hernán Soto (Jefe Mantenimiento)",
         fechaCreacion: "2026-10-02T10:15:00.000Z",
+        fechaPublicacion: "2026-10-02",
+        fechaCierre: "2026-12-28",
     },
     {
         id: 4,
@@ -64,15 +88,23 @@ export const PUESTOS_BASE = [
         titulo: "Asistente Administrativo",
         planta: "Puerto Montt",
         familiaCargo: "Administración y Finanzas",
+        modalidad: "Presencial",
         descripcion:
             "Apoyo en control de gestión, compras de insumos menores y respaldo en tareas de recursos humanos.",
+        funciones:
+            "Controlar documentación contractual, gestionar órdenes de compra y apoyar procesos internos de selección.",
         requisitos:
             "Formación técnica en administración o contabilidad. Manejo de planillas de Excel y archivo documental.",
+        beneficios:
+            "Horario administrativo lunes a viernes, colación, seguro complementario y bono anual.",
+        remuneracion: "$780.000 - $900.000 líquido",
         etiquetas: ["Organización", "Comunicación efectiva", "Puntualidad", "Adaptabilidad"],
         vacantes: 1,
         estado: "Abierto",
         creadoPor: "Lorena Silva (Jefa Administración)",
         fechaCreacion: "2026-10-03T11:00:00.000Z",
+        fechaPublicacion: "2026-10-03",
+        fechaCierre: "2026-12-22",
     },
     {
         id: 5,
@@ -80,15 +112,23 @@ export const PUESTOS_BASE = [
         titulo: "Eléctrico de Turno",
         planta: "Castro",
         familiaCargo: "Mantenimiento Industrial",
+        modalidad: "Presencial · Turnos rotativos",
         descripcion:
             "Operación y mantención de instalaciones eléctricas en turno, con apoyo en planta de procesos.",
+        funciones:
+            "Inspeccionar tableros de transferencia, motores trifásicos y ejecutar bloqueos de energía LOTO.",
         requisitos:
             "Certificación SEC vigente clase B. Experiencia comprobada en turnos de planta industrial.",
+        beneficios:
+            "Asignación de turno nocturno, traslado corporativo, colación y seguro complementario.",
+        remuneracion: "$1.050.000 - $1.250.000 líquido",
         etiquetas: ["Mecánica industrial", "Resolución de problemas", "Trabajo en equipo", "Puntualidad"],
         vacantes: 2,
         estado: "Abierto",
         creadoPor: "Rodrigo Palma (Jefe Eléctrico)",
         fechaCreacion: "2026-10-04T09:30:00.000Z",
+        fechaPublicacion: "2026-10-04",
+        fechaCierre: "2026-12-29",
     },
     {
         id: 6,
@@ -96,15 +136,23 @@ export const PUESTOS_BASE = [
         titulo: "Coordinador de Despacho",
         planta: "Calbuco",
         familiaCargo: "Logística y Abastecimiento",
+        modalidad: "Presencial",
         descripcion:
             "Coordinar despachos de producto terminado, control de cámaras de frío y trazabilidad logística marítima/terrestre.",
+        funciones:
+            "Programar embarques frigoríficos, validar guías de despacho y coordinar transportistas en puerto.",
         requisitos:
             "Técnico o Ingeniero en Logística. Experiencia mínima de 2 años en logística de productos perecibles.",
+        beneficios:
+            "Buses desde Puerto Montt y Calbuco, casino, bono de cumplimiento y seguro de salud.",
+        remuneracion: "$1.100.000 - $1.300.000 líquido",
         etiquetas: ["Logística", "Liderazgo", "Organización", "Comunicación efectiva"],
         vacantes: 1,
         estado: "Abierto",
         creadoPor: "Rodrigo Morales (Jefe Logística)",
         fechaCreacion: "2026-10-04T08:00:00.000Z",
+        fechaPublicacion: "2026-10-04",
+        fechaCierre: "2026-12-27",
     },
 ];
 
@@ -257,6 +305,18 @@ export function actualizarPuestoGlobal(id, datosActualizados = {}) {
         }
         if (datosActualizados.estado !== undefined && datosActualizados.estado !== previo.estado) {
             cambiosDetectados.push(`Estado: ${previo.estado} → ${datosActualizados.estado}`);
+        }
+        if (datosActualizados.modalidad !== undefined && datosActualizados.modalidad !== previo.modalidad) {
+            cambiosDetectados.push(`Modalidad: ${previo.modalidad || "Presencial"} → ${datosActualizados.modalidad}`);
+        }
+        if (datosActualizados.remuneracion !== undefined && datosActualizados.remuneracion !== previo.remuneracion) {
+            cambiosDetectados.push("Rango salarial actualizado");
+        }
+        if (datosActualizados.funciones !== undefined && datosActualizados.funciones !== previo.funciones) {
+            cambiosDetectados.push("Funciones actualizadas");
+        }
+        if (datosActualizados.beneficios !== undefined && datosActualizados.beneficios !== previo.beneficios) {
+            cambiosDetectados.push("Beneficios actualizados");
         }
         if (
             datosActualizados.etiquetas !== undefined &&

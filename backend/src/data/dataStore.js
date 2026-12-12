@@ -99,8 +99,12 @@ export const dataStore = {
         return db.actualizarPuesto(id, datos);
     },
 
-    async cambiarEstadoPuesto(id, nuevoEstado) {
-        return db.actualizarPuesto(id, { estado: nuevoEstado });
+    async cambiarEstadoPuesto(id, nuevoEstado, motivoCierre = null) {
+        const payload = { estado: nuevoEstado };
+        if (motivoCierre !== undefined && motivoCierre !== null) {
+            payload.motivoCierre = motivoCierre;
+        }
+        return db.actualizarPuesto(id, payload);
     },
 
     async eliminarPuesto(id) {

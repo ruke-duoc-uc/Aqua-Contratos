@@ -253,11 +253,30 @@ export function abrirCvDocumento(input) {
     win.document.close();
 }
 
+function obtenerTokenLocal() {
+    try {
+        if (typeof localStorage === "undefined") return null;
+        const emp = localStorage.getItem("aqua_sesion_empleado");
+        if (emp) {
+            const parsed = JSON.parse(emp);
+            if (parsed.token) return parsed.token;
+        }
+        const cand = localStorage.getItem("aqua_contratos_sesion_postulante_v1");
+        if (cand) {
+            const parsed = JSON.parse(cand);
+            if (parsed.token) return parsed.token;
+        }
+    } catch {
+        // Ignorar en entornos sin localStorage
+    }
+    return null;
+}
+
 /**
  * Abre un documento PDF adjunto del perfil del postulante (licencia profesional,
  * examen de salud, certificado, etc.) en una nueva pestaña del navegador.
  */
-export function abrirDocumentoPdf(doc, candidato = null) {
+export async function abrirDocumentoPdf(doc, candidato = null) {
     if (!doc) return;
 
     const titulo = doc.nombre || doc.archivo || "Documento PDF";
@@ -289,8 +308,23 @@ export function abrirDocumentoPdf(doc, candidato = null) {
     if (candidato?.id && doc.archivo) {
         const apiBase =
             (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL) || "/api";
-        window.open(`${apiBase}/candidatos/${candidato.id}/documentos/${encodeURIComponent(doc.archivo)}`, "_blank");
-        return;
+        const url = `${apiBase}/candidatos/${candidato.id}/documentos/${encodeURIComponent(doc.archivo)}`;
+        const token = obtenerTokenLocal();
+
+        try {
+            const resp = await fetch(url, {
+                headers: token ? { Authorization: `Bearer ${token}` } : {},
+            });
+            if (resp.ok) {
+                const blob = await resp.blob();
+                const blobUrl = URL.createObjectURL(blob);
+                window.open(blobUrl, "_blank");
+                setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+                return;
+            }
+        } catch {
+            // Fallback a vista documental si el backend no está disponible
+        }
     }
 
     abrirCvDocumento({

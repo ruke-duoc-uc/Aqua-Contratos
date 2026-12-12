@@ -17,6 +17,8 @@ import {
 } from '../utils/googleCalendar';
 import ModalDetallePsicolaboral from '../components/ModalDetallePsicolaboral';
 import EditarPerfilPostulanteView from '../components/EditarPerfilPostulanteView';
+import PortalLoginEmpleado from '../components/PortalLoginEmpleado';
+import CandidatoPage from '../pages/CandidatoPage';
 import { normalizarDictamen } from '../utils/constantes';
 
 describe('Componente: IndicadorCard', () => {
@@ -444,5 +446,49 @@ describe('Nuevos Requerimientos: Registro completo, Etiquetas y Múltiples PDFs'
         expect(sesion.candidato.direccion).toBe('Los Robles 120');
         expect(sesion.candidato.comuna).toBe('Puerto Montt');
         spy.mockRestore();
+    });
+});
+
+describe('Seguridad EFT-E05: PortalLoginEmpleado (@aquachile.cl y Microsoft Entra ID)', () => {
+    it('debe rechazar correos no corporativos antes de enviar credenciales', () => {
+        const onAutenticado = vi.fn();
+        render(<PortalLoginEmpleado onAutenticado={onAutenticado} onVolver={() => {}} />);
+
+        fireEvent.change(screen.getByLabelText(/correo electrónico corporativo/i), {
+            target: { value: 'externo@gmail.com' },
+        });
+        fireEvent.change(screen.getByLabelText(/contraseña/i), {
+            target: { value: 'password123' },
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: /iniciar sesión/i }));
+
+        expect(onAutenticado).not.toHaveBeenCalled();
+        expect(screen.getByRole('alert')).toHaveTextContent(/@aquachile\.cl/i);
+    });
+
+    it('debe mostrar la opción de ingreso con Microsoft Entra ID (Simulado)', () => {
+        render(<PortalLoginEmpleado onAutenticado={() => {}} onVolver={() => {}} />);
+        expect(
+            screen.getByRole('button', { name: /ingresar con microsoft entra id/i })
+        ).toBeInTheDocument();
+    });
+});
+
+describe('EFT-E06: Portal Público sin Login y Ofertas Completas', () => {
+    it('debe mostrar las ofertas laborales abiertas y formulario de postulación sin exigir inicio de sesión', () => {
+        localStorage.clear();
+        render(<CandidatoPage onVolver={() => {}} />);
+
+        expect(screen.getByText(/portal público de empleos/i)).toBeInTheDocument();
+        expect(screen.getByLabelText(/buscar ofertas laborales/i)).toBeInTheDocument();
+        expect(screen.getByLabelText(/filtrar ofertas por área/i)).toBeInTheDocument();
+        expect(screen.getByText('Desarrollador Full Stack')).toBeInTheDocument();
+
+        const botonesPostular = screen.getAllByRole('button', { name: /^postular$/i });
+        expect(botonesPostular.length).toBeGreaterThan(0);
+
+        fireEvent.click(botonesPostular[0]);
+        expect(screen.getByText(/formulario de postulación/i)).toBeInTheDocument();
     });
 });

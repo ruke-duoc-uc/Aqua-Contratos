@@ -12,6 +12,7 @@ function TarjetaOferta({
     seleccionada,
     yaPostulado = false,
     perfilIncompleto = false,
+    sesionIniciada = true,
     onPostular,
     onIrAPerfil,
 }) {
@@ -41,7 +42,13 @@ function TarjetaOferta({
                     <h3 style={{ margin: 0, fontSize: "1.05rem" }}>{puesto.titulo}</h3>
                     <span style={{ fontSize: "12px", color: "#666" }}>
                         {puesto.planta} · {puesto.familiaCargo}
+                        {puesto.modalidad ? ` · ${puesto.modalidad}` : ""}
                     </span>
+                    {puesto.remuneracion && (
+                        <div style={{ fontSize: "12.5px", fontWeight: "700", color: "#0f766e", marginTop: "3px" }}>
+                            Renta ref.: {puesto.remuneracion}
+                        </div>
+                    )}
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "4px" }}>
                     <span className="badge-estado badge-finalizado">{puesto.estado || "Abierto"}</span>
@@ -80,11 +87,25 @@ function TarjetaOferta({
                         cursor: "pointer",
                     }}
                 >
-                    Ver requisitos
+                    Ver detalle completo (requisitos, funciones y beneficios)
                 </summary>
-                <p style={{ margin: "8px 0 0 0", fontSize: "13px", color: "#555", lineHeight: "1.5" }}>
-                    {puesto.requisitos}
-                </p>
+                <div style={{ marginTop: "8px", display: "flex", flexDirection: "column", gap: "6px", fontSize: "13px", color: "#555", lineHeight: "1.5" }}>
+                    {puesto.funciones && (
+                        <div>
+                            <strong style={{ color: "#1e293b" }}>Funciones:</strong> {puesto.funciones}
+                        </div>
+                    )}
+                    {puesto.requisitos && (
+                        <div>
+                            <strong style={{ color: "#1e293b" }}>Requisitos:</strong> {puesto.requisitos}
+                        </div>
+                    )}
+                    {puesto.beneficios && (
+                        <div>
+                            <strong style={{ color: "#1e293b" }}>Beneficios:</strong> {puesto.beneficios}
+                        </div>
+                    )}
+                </div>
             </details>
 
             {/* Apartado de Cualidades / Etiquetas */}
@@ -135,13 +156,21 @@ function TarjetaOferta({
                     <p style={ESTILO_VALOR}>{puesto.creadoPor || "AquaChile"}</p>
                 </div>
                 <div>
-                    <span style={ESTILO_ETIQUETA}>Fecha Creación</span>
+                    <span style={ESTILO_ETIQUETA}>Fecha Publicación</span>
                     <p style={ESTILO_VALOR}>
-                        {puesto.fechaCreacion
+                        {puesto.fechaPublicacion
+                            ? new Date(puesto.fechaPublicacion).toLocaleDateString("es-CL")
+                            : puesto.fechaCreacion
                             ? new Date(puesto.fechaCreacion).toLocaleDateString("es-CL")
                             : "Reciente"}
                     </p>
                 </div>
+                {puesto.fechaCierre && (
+                    <div>
+                        <span style={ESTILO_ETIQUETA}>Cierre Postulaciones</span>
+                        <p style={ESTILO_VALOR}>{new Date(puesto.fechaCierre).toLocaleDateString("es-CL")}</p>
+                    </div>
+                )}
             </div>
 
             {/* Historial transparente de modificaciones de la oferta */}
@@ -238,6 +267,11 @@ function TarjetaOferta({
                         <Icono nombre="alert" size={15} />
                         Completa tu perfil para postular
                     </button>
+                ) : !sesionIniciada ? (
+                    <BotonOrange
+                        texto={seleccionada ? "Abriendo formulario..." : "Postular"}
+                        onClick={() => onPostular(puesto)}
+                    />
                 ) : (
                     <BotonOrange
                         texto={seleccionada ? "Postulando..." : "Postular con mi perfil"}

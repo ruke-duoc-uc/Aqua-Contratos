@@ -7,6 +7,7 @@
  *   - Las preguntas/repreguntas de jefatura (preguntasJefatura), que solo existen dentro del informe.
  */
 import { dataStore } from "../data/dataStore.js";
+import { cvStorageService } from "../services/cvStorageService.js";
 
 export const informesController = {
     /**
@@ -177,6 +178,24 @@ export const informesController = {
                 });
             }
 
+            if (informe.postulacionId) {
+                try {
+                    const postulacion = await dataStore.obtenerPostulacionPorId(informe.postulacionId);
+                    const guardado = cvStorageService.guardarInformeEnCarpetaPostulacion({
+                        codigoCarpeta: postulacion?.codigoCarpeta,
+                        postulacionId: informe.postulacionId,
+                        informe,
+                    });
+                    if (guardado.ok) {
+                        await dataStore.actualizarPostulacion(informe.postulacionId, {
+                            archivoInforme: guardado.archivoInforme,
+                        });
+                    }
+                } catch (errInf) {
+                    console.warn("[informesController] No se pudo respaldar el informe en carpeta de postulación:", errInf.message);
+                }
+            }
+
             return res.status(200).json({
                 ok: true,
                 mensaje: "Dictamen psicolaboral actualizado correctamente.",
@@ -306,6 +325,24 @@ export const informesController = {
                     ok: false,
                     mensaje: `No se encontró el informe psicolaboral con ID ${id}.`,
                 });
+            }
+
+            if (informe.postulacionId) {
+                try {
+                    const postulacion = await dataStore.obtenerPostulacionPorId(informe.postulacionId);
+                    const guardado = cvStorageService.guardarInformeEnCarpetaPostulacion({
+                        codigoCarpeta: postulacion?.codigoCarpeta,
+                        postulacionId: informe.postulacionId,
+                        informe,
+                    });
+                    if (guardado.ok) {
+                        await dataStore.actualizarPostulacion(informe.postulacionId, {
+                            archivoInforme: guardado.archivoInforme,
+                        });
+                    }
+                } catch (errInf) {
+                    console.warn("[informesController] No se pudo respaldar el informe en carpeta de postulación:", errInf.message);
+                }
             }
 
             return res.status(200).json({

@@ -1,0 +1,20 @@
+{
+  "codigoCarpeta": "AQUA-P777-O3-0932CD",
+  "postulacionId": 777,
+  "ofertaId": 3,
+  "puestoTitulo": "Técnico de Mantenimiento",
+  "candidatoId": 999,
+  "candidatoNombre": "Camila Soto",
+  "fechaCreacion": "2026-12-12T07:16:34.564Z",
+  "archivoCv": "cv_camila.pdf",
+  "archivoInforme": "informe_psicolaboral_P777.json",
+  "transcripcionAutorizada": true,
+  "archivoTranscripcion": "transcripcion_entrevista_P777.txt",
+  "archivos": [
+    "cv_camila.pdf",
+    "informe_psicolaboral_P777.json",
+    "transcripcion_entrevista_P777.txt"
+  ],
+  "ultimaActualizacionInforme": "2026-12-12T07:16:34.575Z",
+  "fechaTranscripcion": "2026-12-12T07:16:34.587Z"
+}

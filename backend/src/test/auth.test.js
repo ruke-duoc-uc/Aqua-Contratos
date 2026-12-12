@@ -3,11 +3,19 @@ import assert from "node:assert/strict";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
-import { verificarToken, verificarRol } from "../middlewares/authMiddleware.js";
+import {
+    verificarToken,
+    verificarRol,
+    esCorreoCorporativo,
+    puedeAccederCandidato,
+    obtenerJwtSecret,
+} from "../middlewares/authMiddleware.js";
+import { authController } from "../controllers/authController.js";
+import { candidatosController } from "../controllers/candidatosController.js";
 import { dataStore } from "../data/dataStore.js";
 import { db } from "../data/db.js";
 
-const JWT_SECRET = process.env.JWT_SECRET || "aqua_contratos_secret_key_jwt_2026_super_seguro";
+const JWT_SECRET = obtenerJwtSecret();
 
 after(async () => {
     try {
@@ -186,5 +194,91 @@ describe("Segregación por Áreas en Backend", () => {
     it("debe filtrar candidatos asociados al área en dataStore", async () => {
         const candidatosArea1 = await dataStore.obtenerCandidatos({ areaId: 1 });
         assert.ok(Array.isArray(candidatosArea1));
+    });
+});
+
+describe("Seguridad EFT-E05: Dominio @aquachile.cl, Propiedad y Simulación Microsoft Entra ID", () => {
+    it("debe validar correctamente el dominio corporativo @aquachile.cl", () => {
+        assert.equal(esCorreoCorporativo("analista@aquachile.cl"), true);
+        assert.equal(esCorreoCorporativo("JEFE.MANTENIMIENTO@AQUACHILE.CL"), true);
+        assert.equal(esCorreoCorporativo("usuario@gmail.com"), false);
+        assert.equal(esCorreoCorporativo("@aquachile.cl"), false);
+    });
+
+    it("puedeAccederCandidato debe restringir a candidatos solo a su propio ID y permitir empleados", () => {
+        const empleado = { rol: "analista", candidatoId: null };
+        const candidatoPropio = { rol: "candidato", candidatoId: 5 };
+
+        assert.equal(puedeAccederCandidato(empleado, 99), true);
+        assert.equal(puedeAccederCandidato(candidatoPropio, 5), true);
+        assert.equal(puedeAccederCandidato(candidatoPropio, 6), false);
+        assert.equal(puedeAccederCandidato(null, 5), false);
+    });
+
+    it("loginEntraId debe rechazar correos fuera de @aquachile.cl con HTTP 403", async () => {
+        let statusCode = null;
+        let jsonResponse = null;
+        const req = { body: { email: "externo@gmail.com" } };
+        const res = {
+            status(code) {
+                statusCode = code;
+                return this;
+            },
+            json(data) {
+                jsonResponse = data;
+                return this;
+            },
+        };
+
+        await authController.loginEntraId(req, res);
+        assert.equal(statusCode, 403);
+        assert.equal(jsonResponse.ok, false);
+    });
+
+    it("loginEntraId debe emitir JWT para funcionario corporativo @aquachile.cl válido", async () => {
+        let statusCode = null;
+        let jsonResponse = null;
+        const req = { body: { email: "analista@aquachile.cl" } };
+        const res = {
+            status(code) {
+                statusCode = code;
+                return this;
+            },
+            json(data) {
+                jsonResponse = data;
+                return this;
+            },
+        };
+
+        await authController.loginEntraId(req, res);
+        assert.equal(statusCode, 200);
+        assert.equal(jsonResponse.ok, true);
+        assert.ok(jsonResponse.datos.token);
+        const decoded = jwt.verify(jsonResponse.datos.token, JWT_SECRET);
+        assert.equal(decoded.authProvider, "microsoft-entra-id-simulado");
+        assert.equal(decoded.rol, "analista");
+    });
+
+    it("descargarCv debe bloquear con 403 cuando un candidato intenta descargar el CV de otro", async () => {
+        let statusCode = null;
+        let jsonResponse = null;
+        const req = {
+            params: { id: "2" },
+            usuario: { id: 4, rol: "candidato", candidatoId: 1 },
+        };
+        const res = {
+            status(code) {
+                statusCode = code;
+                return this;
+            },
+            json(data) {
+                jsonResponse = data;
+                return this;
+            },
+        };
+
+        await candidatosController.descargarCv(req, res);
+        assert.equal(statusCode, 403);
+        assert.equal(jsonResponse.ok, false);
     });
 });

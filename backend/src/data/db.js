@@ -500,13 +500,20 @@ export const db = {
             titulo: datos.titulo.trim(),
             planta: datos.planta.trim(),
             familiaCargo: datos.familiaCargo.trim(),
+            modalidad: datos.modalidad?.trim() || "Presencial",
             descripcion: datos.descripcion?.trim() || "",
+            funciones: datos.funciones?.trim() || "",
             requisitos: datos.requisitos?.trim() || "",
+            beneficios: datos.beneficios?.trim() || "",
+            remuneracion: datos.remuneracion?.trim() || "",
             etiquetas,
             vacantes,
             estado,
+            motivoCierre: datos.motivoCierre || null,
             creadoPor,
             fechaCreacion,
+            fechaPublicacion: datos.fechaPublicacion || fechaCreacion.split("T")[0],
+            fechaCierre: datos.fechaCierre || null,
             conteoModificaciones: 0,
             historialModificaciones: [],
         };
@@ -532,11 +539,18 @@ export const db = {
             "titulo",
             "planta",
             "familiaCargo",
+            "modalidad",
             "descripcion",
+            "funciones",
             "requisitos",
+            "beneficios",
+            "remuneracion",
             "etiquetas",
             "vacantes",
             "estado",
+            "motivoCierre",
+            "fechaPublicacion",
+            "fechaCierre",
         ];
         const payload = {};
         for (const campo of camposPermitidos) {
@@ -781,7 +795,8 @@ export const db = {
             "estado", "evaluadorAsignado", "fechaEntrevista", "tipoCitacion",
             "enlaceGoogleMeet", "urlGoogleCalendar", "respuestaCandidato",
             "sugerenciaFecha", "dictamenPsicologico", "observaciones", "conclusiones",
-            "decisionFinal",
+            "decisionFinal", "codigoCarpeta", "rutaCarpetaPrivada", "rutaCvPrivado",
+            "archivoInforme", "transcripcionAutorizada", "archivoTranscripcion",
         ];
 
         const payload = {};

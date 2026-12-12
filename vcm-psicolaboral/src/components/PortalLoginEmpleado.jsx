@@ -16,7 +16,11 @@ import BotonOrange from "./BotonOrange";
 import Icono from "./Icono";
 import LogoAquaChile from "./LogoAquaChile";
 import { NARANJA_OSCURO, NARANJA_CLARO, AZUL_MARINO_AQUA } from "./Estilos";
-import { iniciarSesionEmpleado } from "../services/empleadosStorage";
+import {
+    iniciarSesionEmpleado,
+    iniciarSesionEntraId,
+    esCorreoCorporativoAquaChile,
+} from "../services/empleadosStorage";
 
 /**
  * Cuentas semilla de empleados para la demostración.
@@ -49,21 +53,53 @@ function PortalLoginEmpleado({ onAutenticado, onVolver }) {
         e.preventDefault();
         setError("");
 
-        if (!email.trim() || !password) {
+        const correoLimpio = email.trim();
+        if (!correoLimpio || !password) {
             setError("Debes ingresar tu correo corporativo y tu contraseña.");
+            return;
+        }
+
+        if (!esCorreoCorporativoAquaChile(correoLimpio)) {
+            setError("El acceso interno está restringido a correos corporativos @aquachile.cl.");
             return;
         }
 
         setCargando(true);
         try {
             const sesion = await iniciarSesionEmpleado({
-                email: email.trim(),
+                email: correoLimpio,
                 password,
             });
             // `onAutenticado` lo entrega App.jsx: redirige según `usuario.rol`.
             onAutenticado(sesion);
         } catch (err) {
             setError(err.message || "No fue posible iniciar sesión. Verifica tus credenciales.");
+        } finally {
+            setCargando(false);
+        }
+    };
+
+    /** Simulación funcional de Single Sign-On corporativo con Microsoft Entra ID (@aquachile.cl). */
+    const handleEntraIdSubmit = async (correoObjetivo) => {
+        const correoUsar = (correoObjetivo || email).trim();
+        setError("");
+
+        if (!correoUsar) {
+            setError("Ingresa tu correo @aquachile.cl arriba o selecciona una cuenta corporativa para probar Microsoft Entra ID.");
+            return;
+        }
+
+        if (!esCorreoCorporativoAquaChile(correoUsar)) {
+            setError("Microsoft Entra ID solo autoriza cuentas corporativas @aquachile.cl.");
+            return;
+        }
+
+        setCargando(true);
+        try {
+            const sesion = await iniciarSesionEntraId({ email: correoUsar });
+            onAutenticado(sesion);
+        } catch (err) {
+            setError(err.message || "No fue posible validar la sesión corporativa con Microsoft Entra ID.");
         } finally {
             setCargando(false);
         }
@@ -213,8 +249,49 @@ function PortalLoginEmpleado({ onAutenticado, onVolver }) {
                                 texto={cargando ? "Verificando credenciales..." : "Iniciar Sesión →"}
                                 disabled={cargando}
                             />
+                            <button
+                                type="button"
+                                onClick={() => handleEntraIdSubmit(email)}
+                                disabled={cargando}
+                                style={{
+                                    padding: "10px 16px",
+                                    borderRadius: "8px",
+                                    border: "1px solid #0078d4",
+                                    backgroundColor: "#f0f6ff",
+                                    color: "#005a9e",
+                                    fontWeight: "600",
+                                    fontSize: "13.5px",
+                                    cursor: cargando ? "not-allowed" : "pointer",
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "8px",
+                                }}
+                                title="Simulación funcional de SSO corporativo Microsoft Entra ID para dominio @aquachile.cl"
+                            >
+                                <Icono nombre="shieldCheck" size={16} color="#0078d4" />
+                                Ingresar con Microsoft Entra ID (Simulado)
+                            </button>
                         </div>
                     </form>
+
+                    {/* Bloque informativo de evolución corporativa Microsoft Entra ID */}
+                    <div
+                        style={{
+                            marginTop: "18px",
+                            padding: "12px 14px",
+                            backgroundColor: "#f8fafc",
+                            border: "1px solid #cbd5e1",
+                            borderRadius: "8px",
+                            fontSize: "12px",
+                            color: "#334155",
+                            lineHeight: "1.5",
+                        }}
+                    >
+                        <strong>Acceso Corporativo Microsoft Entra ID (Simulación Académica):</strong> El ingreso de
+                        funcionarios valida el dominio <code>@aquachile.cl</code> y emite un JWT con trazabilidad de
+                        proveedor. En producción se integra directamente vía OIDC/OAuth 2.0 (MSAL) con el tenant
+                        corporativo de AquaChile sin requerir contraseñas locales.
+                    </div>
 
                     {/* Acceso rápido con cuentas semilla para demostración */}
                     <div

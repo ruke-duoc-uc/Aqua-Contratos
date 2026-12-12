@@ -3,16 +3,17 @@
  */
 import { Router } from "express";
 import { dashboardController } from "../controllers/dashboardController.js";
+import { verificarToken, verificarRol, ROLES_EMPLEADO } from "../middlewares/authMiddleware.js";
 
 const router = Router();
 
-// GET /api/dashboard/kpis (indicadores clave del proceso)
-router.get("/kpis", dashboardController.kpis);
+// GET /api/dashboard/kpis (indicadores clave del proceso para empleados autorizados)
+router.get("/kpis", verificarToken, verificarRol(ROLES_EMPLEADO), dashboardController.kpis);
 
-// GET /api/dashboard/catalogos (plantas, familias de cargo y evaluadores)
+// GET /api/dashboard/catalogos (plantas, familias de cargo y evaluadores para filtros públicos/internos)
 router.get("/catalogos", dashboardController.catalogos);
 
-// POST /api/dashboard/reset-demo (restablece datos semilla para demostración)
-router.post("/reset-demo", dashboardController.resetDemo);
+// POST /api/dashboard/reset-demo (restablece datos semilla: solo analista o jefatura)
+router.post("/reset-demo", verificarToken, verificarRol(["analista", "jefatura"]), dashboardController.resetDemo);
 
 export default router;

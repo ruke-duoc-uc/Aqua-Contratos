@@ -56,6 +56,7 @@ function GestionPuestosView({
     const badgeEstado = (estado) => {
         const colores = {
             Abierto: { bg: "#d4edda", color: "#155724", border: "#c3e6cb" },
+            Borrador: { bg: "#e2e8f0", color: "#334155", border: "#cbd5e1" },
             Pausado: { bg: "#fff3cd", color: "#856404", border: "#ffeeba" },
             Cerrado: { bg: "#f8d7da", color: "#721c24", border: "#f5c6cb" },
         };
@@ -155,7 +156,8 @@ function GestionPuestosView({
                 )}
                 <select value={filtroEstado} onChange={(e) => setFiltroEstado(e.target.value)} style={estiloFiltro}>
                     <option value="todos">Todos los estados</option>
-                    <option value="Abierto">Abierto</option>
+                    <option value="Abierto">Abierto (Publicado)</option>
+                    <option value="Borrador">Borrador</option>
                     <option value="Pausado">Pausado</option>
                     <option value="Cerrado">Cerrado</option>
                 </select>
@@ -201,6 +203,8 @@ function GestionPuestosView({
                                         <h3 style={{ margin: 0, fontSize: "1.05rem" }}>{puesto.titulo}</h3>
                                         <span style={{ fontSize: "12px", color: "#666" }}>
                                             {puesto.planta} · {puesto.familiaCargo}
+                                            {puesto.modalidad ? ` · ${puesto.modalidad}` : ""}
+                                            {puesto.remuneracion ? ` · ${puesto.remuneracion}` : ""}
                                         </span>
                                     </div>
                                     <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
@@ -410,7 +414,25 @@ function GestionPuestosView({
                                                     cursor: "pointer",
                                                 }}
                                             >
-                                                Abrir
+                                                Publicar
+                                            </button>
+                                        )}
+                                        {puesto.estado !== "Borrador" && (
+                                            <button
+                                                type="button"
+                                                onClick={() => onCambiarEstado(puesto.id, "Borrador")}
+                                                style={{
+                                                    padding: "5px 12px",
+                                                    fontSize: "12px",
+                                                    fontWeight: "600",
+                                                    border: "1px solid #cbd5e1",
+                                                    borderRadius: "5px",
+                                                    backgroundColor: "#f1f5f9",
+                                                    color: "#334155",
+                                                    cursor: "pointer",
+                                                }}
+                                            >
+                                                Despublicar
                                             </button>
                                         )}
                                         {puesto.estado !== "Pausado" && (

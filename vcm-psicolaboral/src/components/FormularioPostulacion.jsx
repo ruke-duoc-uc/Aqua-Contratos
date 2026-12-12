@@ -111,35 +111,69 @@ function FormularioPostulacion({ puesto, perfilPostulante, onCancelar, onEnviar 
     const manejarArchivo = (evento) => {
         const archivo = evento.target.files?.[0] || null;
         setError("");
-        if (archivo && archivo.size > LIMITE_CV_BYTES) {
+        if (!archivo) {
+            setArchivoCv(null);
+            setCvDataUrl("");
+            return;
+        }
+        const esPdf =
+            archivo.type === "application/pdf" ||
+            archivo.name.toLowerCase().endsWith(".pdf");
+        if (!esPdf) {
+            setArchivoCv(null);
+            setCvDataUrl("");
+            setError("Formato no permitido. Adjunta tu currículum exclusivamente en formato PDF (.pdf).");
+            return;
+        }
+        if (archivo.size > LIMITE_CV_BYTES) {
             setArchivoCv(null);
             setCvDataUrl("");
             setError("El CV no puede superar los 10 MB.");
             return;
         }
         setArchivoCv(archivo);
-        if (archivo) {
-            const reader = new FileReader();
-            reader.onload = (e) => setCvDataUrl(e.target?.result || "");
-            reader.readAsDataURL(archivo);
-        } else {
-            setCvDataUrl("");
-        }
+        const reader = new FileReader();
+        reader.onload = (e) => setCvDataUrl(e.target?.result || "");
+        reader.readAsDataURL(archivo);
     };
 
     const manejarEnvio = async (evento) => {
         evento.preventDefault();
         setError("");
-        if (!datos.email.trim()) {
-            setError("El e-mail es obligatorio.");
+        if (!calcularRut(datos.rut, datos.dv)) {
+            setError("El RUT ingresado no es válido según el algoritmo Módulo 11.");
             return;
         }
-        if (!cvDataUrl) {
-            setError("El CV todavía se está cargando, intenta de nuevo.");
+        if (!datos.nombre.trim() || !datos.apellido.trim()) {
+            setError("El nombre y apellido son obligatorios.");
+            return;
+        }
+        if (!datos.direccion.trim()) {
+            setError("La dirección es obligatoria.");
+            return;
+        }
+        if (!datos.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(datos.email.trim())) {
+            setError("Debes ingresar un correo electrónico válido.");
+            return;
+        }
+        if (!datos.comuna) {
+            setError("Debe seleccionar una comuna.");
+            return;
+        }
+        if (!cargo.trim()) {
+            setError("El cargo al que postulas es obligatorio.");
+            return;
+        }
+        if (!datos.fecha) {
+            setError("La fecha de nacimiento es obligatoria.");
             return;
         }
         if (!archivoCv && !perfilPostulante?.cv_pdf) {
-            setError("Adjunta tu currículum (PDF o Word) para enviar la postulación.");
+            setError("Debes adjuntar tu currículum vitae en formato PDF (máx. 10 MB).");
+            return;
+        }
+        if (archivoCv && !cvDataUrl) {
+            setError("El archivo PDF aún se está procesando, intenta nuevamente en un segundo.");
             return;
         }
 
@@ -150,13 +184,13 @@ function FormularioPostulacion({ puesto, perfilPostulante, onCancelar, onEnviar 
             fecha: datos.fecha,
             comuna: datos.comuna,
             direccion: datos.direccion.trim(),
-            email: datos.email.trim(),
+            email: datos.email.trim().toLowerCase(),
             cargo: cargo.trim(),
             archivoCv: archivoCv || (perfilPostulante?.cv_pdf ? { name: perfilPostulante.cv_pdf } : null),
             cvDataUrl: cvDataUrl || perfilPostulante?.cvDataUrl || "",
         };
 
-        onEnviar(postulacion);
+        await onEnviar(postulacion);
     };
 
     const rutCompleto = Boolean(datos.rut && datos.dv);
@@ -341,7 +375,7 @@ function FormularioPostulacion({ puesto, perfilPostulante, onCancelar, onEnviar 
                             <input
                                 id="postulacion-cv"
                                 type="file"
-                                accept=".pdf,.doc,.docx,application/pdf"
+                                accept=".pdf,application/pdf"
                                 onChange={manejarArchivo}
                                 style={{
                                     position: "absolute",
@@ -366,7 +400,7 @@ function FormularioPostulacion({ puesto, perfilPostulante, onCancelar, onEnviar 
                                     ? archivoCv.name
                                     : perfilPostulante?.cv_pdf
                                     ? `CV de perfil activo: ${perfilPostulante.cv_pdf}`
-                                    : "Ningún archivo seleccionado (PDF o Word, máx. 10 MB)"}
+                                    : "Ningún archivo seleccionado (solo PDF, máx. 10 MB)"}
                             </span>
                         </div>
                     </div>

@@ -85,6 +85,14 @@ function ComprobantePostulacion({ postulacion }) {
                     <span style={ESTILO_ETIQUETA}>Enviada</span>
                     <p style={ESTILO_VALOR}>{formatearFecha(postulacion.fechaPostulacion)}</p>
                 </div>
+                {postulacion.codigoCarpeta && (
+                    <div>
+                        <span style={ESTILO_ETIQUETA}>Carpeta Privada</span>
+                        <p style={{ ...ESTILO_VALOR, fontFamily: "monospace", color: "#0369a1", fontWeight: "700" }}>
+                            {postulacion.codigoCarpeta}
+                        </p>
+                    </div>
+                )}
                 {postulacion.entrevista && postulacion.entrevista !== "Por agendar" && (
                     <div>
                         <span style={{ ...ESTILO_ETIQUETA, color: "#0d47a1" }}>Entrevista</span>

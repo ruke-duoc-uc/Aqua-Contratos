@@ -11,6 +11,7 @@
 import TarjetaOferta from "../components/tarjetaOferta";
 import MisPostulacionesView from "../components/MisPostulacionesView";
 import EditarPerfilPostulanteView from "../components/EditarPerfilPostulanteView";
+import FormularioPostulacion from "../components/FormularioPostulacion";
 import AlertaAviso from "../components/AlertaAviso";
 import PortalAuthPostulante from "../components/PortalAuthPostulante";
 import Icono from "../components/Icono";
@@ -38,7 +39,7 @@ import {
     sincronizarPuestosConRemotos,
     EVENTO_ACTUALIZACION_PUESTOS,
 } from "../services/puestosStorage";
-import { PLANTAS_DISPONIBLES as PLANTAS } from "../utils/constantes";
+import { PLANTAS_DISPONIBLES as PLANTAS, FAMILIAS_CARGO } from "../utils/constantes";
 
 /* ============================== CONSTANTES ============================== */
 
@@ -67,14 +68,19 @@ const guardarPostulacionesLocales = (postulaciones) => {
 /* ============================ PANTALLA PRINCIPAL ========================== */
 
 function CandidatoPage({ onVolver }) {
-    const [tabActiva, setTabActiva] = useState("postulaciones_activas");
-    const [editandoPerfil, setEditandoPerfil] = useState(false);
     const [sesionPostulante, setSesionPostulante] = useState(obtenerSesionPostulante);
+    const [tabActiva, setTabActiva] = useState(() =>
+        obtenerSesionPostulante() ? "postulaciones_activas" : "ofertas_laborales"
+    );
+    const [mostrarAuth, setMostrarAuth] = useState(false);
+    const [editandoPerfil, setEditandoPerfil] = useState(false);
+    const [puestoFormulario, setPuestoFormulario] = useState(null);
     const [puestos, setPuestos] = useState(cargarPuestosGlobales);
     const [postulaciones, setPostulaciones] = useState(cargarPostulacionesLocales);
     const [puestoPostulandoId, setPuestoPostulandoId] = useState(null);
     const [busqueda, setBusqueda] = useState("");
     const [filtroPlanta, setFiltroPlanta] = useState("todas");
+    const [filtroFamilia, setFiltroFamilia] = useState("todas");
     const [alertaExito, setAlertaExito] = useState("");
     const [alertaError, setAlertaError] = useState("");
 
@@ -200,7 +206,9 @@ function CandidatoPage({ onVolver }) {
     const perfilIncompleto = camposFaltantesPerfil.length > 0;
 
     const misPostulaciones = useMemo(() => {
-        if (!candidatoActivo) return [];
+        if (!candidatoActivo) {
+            return postulaciones;
+        }
         const rutActivo = (candidatoActivo?.rut || "").replace(/[.-]/g, "").trim().toLowerCase();
         const idActivo = candidatoActivo?.id;
         const globales = cargarPostulacionesGlobales();
@@ -241,13 +249,15 @@ function CandidatoPage({ onVolver }) {
                 !termino ||
                 (puesto.titulo || "").toLowerCase().includes(termino) ||
                 (puesto.descripcion || "").toLowerCase().includes(termino) ||
+                (puesto.funciones || "").toLowerCase().includes(termino) ||
                 (puesto.requisitos || "").toLowerCase().includes(termino) ||
                 (puesto.familiaCargo || "").toLowerCase().includes(termino) ||
                 (Array.isArray(puesto.etiquetas) && puesto.etiquetas.some((t) => t.toLowerCase().includes(termino)));
             const coincidePlanta = filtroPlanta === "todas" || puesto.planta === filtroPlanta;
-            return coincideTexto && coincidePlanta;
+            const coincideFamilia = filtroFamilia === "todas" || puesto.familiaCargo === filtroFamilia;
+            return coincideTexto && coincidePlanta && coincideFamilia;
         });
-    }, [puestosAbiertos, busqueda, filtroPlanta]);
+    }, [puestosAbiertos, busqueda, filtroPlanta, filtroFamilia]);
 
     const indicadores = [
         { id: 1, titulo: "Ofertas Abiertas", valor: ofertasFiltradas.length },
@@ -262,6 +272,7 @@ function CandidatoPage({ onVolver }) {
     const limpiarFiltros = () => {
         setBusqueda("");
         setFiltroPlanta("todas");
+        setFiltroFamilia("todas");
     };
 
     const verificarYaPostulado = (puesto) => {
@@ -276,14 +287,14 @@ function CandidatoPage({ onVolver }) {
     };
 
     /**
-     * Postulación directa en 1 clic usando el perfil autenticado del postulante (sin formulario).
+     * Postulación directa en 1 clic si hay sesión iniciada, o apertura del formulario público si no inició sesión.
      */
     const handlePostular = async (puesto) => {
         setAlertaError("");
         setAlertaExito("");
 
         if (!candidatoActivo) {
-            setAlertaError("Debes iniciar sesión para postular a una vacante.");
+            setPuestoFormulario(puesto);
             return;
         }
 
@@ -352,6 +363,7 @@ function CandidatoPage({ onVolver }) {
 
             // 2. Registrar el vínculo en la API REST (MongoDB)
             let idPostulacionCreada = nuevaPostulacionId;
+            let codigoCarpetaCreada = "";
             try {
                 const resPostulacion = await api.crearPostulacion({
                     candidatoId: candidatoIdFinal,
@@ -366,14 +378,22 @@ function CandidatoPage({ onVolver }) {
                     direccion,
                     comuna,
                     cv_pdf: cvNombre,
+                    cvDataUrl: candidatoActivo.cvDataUrl || "",
                 });
                 if (resPostulacion?.id) {
                     idPostulacionCreada = resPostulacion.id;
+                }
+                if (resPostulacion?.codigoCarpeta) {
+                    codigoCarpetaCreada = resPostulacion.codigoCarpeta;
                 }
             } catch (err) {
                 console.warn("Aviso al guardar postulación en API:", err);
                 if (err.status === 409 || err.message?.includes("activa")) {
                     setAlertaError("Ya tienes una postulación activa para este cargo.");
+                    return;
+                }
+                if (err.status === 400) {
+                    setAlertaError(err.message || "Los datos o el archivo adjunto no cumplen las validaciones.");
                     return;
                 }
             }
@@ -383,6 +403,7 @@ function CandidatoPage({ onVolver }) {
                 id: idPostulacionCreada,
                 puestoId: puesto.id,
                 puestoTitulo: puesto.titulo,
+                puestoFamilia: puesto.familiaCargo,
                 planta: puesto.planta,
                 candidatoId: candidatoIdFinal,
                 nombre: nombreCompleto,
@@ -391,6 +412,7 @@ function CandidatoPage({ onVolver }) {
                 entrevista: "Por agendar",
                 encargado: "Amaro Villalobos Caseres",
                 cv_pdf: cvNombre,
+                codigoCarpeta: codigoCarpetaCreada,
             });
 
             // 4. Registrar en el estado local del candidato
@@ -418,24 +440,139 @@ function CandidatoPage({ onVolver }) {
                 fase: "esperando respuesta",
                 entrevista: "Por agendar",
                 encargado: "Amaro Villalobos Caseres",
+                codigoCarpeta: codigoCarpetaCreada,
             };
 
             setPostulaciones((prev) => [nuevaLocal, ...prev]);
             setAlertaExito(
-                `✓ Has postulado exitosamente al cargo '${puesto.titulo}' en ${puesto.planta} usando los datos de tu perfil.`
+                `Postulación registrada exitosamente para '${puesto.titulo}' en ${puesto.planta}${codigoCarpetaCreada ? ` · Carpeta privada: ${codigoCarpetaCreada}` : ""}.`
             );
         } finally {
             setPuestoPostulandoId(null);
         }
     };
 
-    if (!sesionPostulante) {
+    /**
+     * Postulación pública sin iniciar sesión mediante FormularioPostulacion validado.
+     */
+    const handleEnviarPostulacionPublica = async (datosForm) => {
+        if (!puestoFormulario) return;
+        const puesto = puestoFormulario;
+        setAlertaError("");
+        setAlertaExito("");
+
+        const nombreCompleto = `${datosForm.nombre} ${datosForm.apellido}`.trim();
+        const cvNombre = datosForm.archivoCv?.name || `cv_${nombreCompleto.toLowerCase().replace(/[^a-z0-9]/g, "_")}.pdf`;
+        const candidatoIdLocal = Date.now();
+        let idPostulacionCreada = Date.now();
+        let codigoCarpetaCreada = `AQUA-P${idPostulacionCreada}-O${puesto.id}-LOCAL`;
+
+        try {
+            const resPostulacion = await api.crearPostulacion({
+                puestoTrabajoId: puesto.id,
+                evaluadorAsignado: "Amaro Villalobos Caseres",
+                rut: datosForm.rut,
+                nombre: nombreCompleto,
+                nombres: datosForm.nombre,
+                apellidos: datosForm.apellido,
+                email: datosForm.email,
+                direccion: datosForm.direccion,
+                comuna: datosForm.comuna,
+                fecha_nacimiento: datosForm.fecha,
+                cv_pdf: cvNombre,
+                cvDataUrl: datosForm.cvDataUrl || "",
+            });
+            if (resPostulacion?.id) idPostulacionCreada = resPostulacion.id;
+            if (resPostulacion?.codigoCarpeta) codigoCarpetaCreada = resPostulacion.codigoCarpeta;
+        } catch (err) {
+            if (err.status === 409 || err.status === 400) {
+                setAlertaError(err.message || "No fue posible registrar la postulación.");
+                return;
+            }
+            console.warn("Backend no disponible en postulación pública, guardando localmente:", err.message);
+        }
+
+        await registrarPostulanteGlobal({
+            id: candidatoIdLocal,
+            rut: datosForm.rut,
+            nombres: datosForm.nombre,
+            apellidos: datosForm.apellido,
+            nombre: nombreCompleto,
+            email: datosForm.email,
+            direccion: datosForm.direccion,
+            comuna: datosForm.comuna,
+            planta: puesto.planta,
+            fecha_nacimiento: datosForm.fecha,
+            cv_pdf: cvNombre,
+            cvArchivo: cvNombre,
+            cvDataUrl: datosForm.cvDataUrl || "",
+            cargo: puesto.titulo,
+            especialidad: puesto.titulo,
+            familiaCargo: puesto.familiaCargo || "Operaciones Productivas",
+            evaluador: "Amaro Villalobos Caseres",
+            estado: "Pendiente",
+            antecedentes: `Postulación pública al cargo '${puesto.titulo}' (${puesto.planta}).`,
+            resultadoPsicologico: "Pendiente",
+        });
+
+        crearPostulacionGlobal({
+            id: idPostulacionCreada,
+            puestoId: puesto.id,
+            puestoTitulo: puesto.titulo,
+            puestoFamilia: puesto.familiaCargo,
+            planta: puesto.planta,
+            candidatoId: candidatoIdLocal,
+            nombre: nombreCompleto,
+            rut: datosForm.rut,
+            fase: "esperando respuesta",
+            entrevista: "Por agendar",
+            encargado: "Amaro Villalobos Caseres",
+            cv_pdf: cvNombre,
+            codigoCarpeta: codigoCarpetaCreada,
+        });
+
+        const nuevaLocal = {
+            id: idPostulacionCreada,
+            candidatoId: candidatoIdLocal,
+            rut: datosForm.rut,
+            nombres: datosForm.nombre,
+            apellidos: datosForm.apellido,
+            nombre: nombreCompleto,
+            direccion: datosForm.direccion,
+            comuna: datosForm.comuna,
+            fecha_nacimiento: datosForm.fecha,
+            cargo: puesto.titulo,
+            puestoTitulo: puesto.titulo,
+            puestoId: puesto.id,
+            puestoTrabajoId: puesto.id,
+            planta: puesto.planta,
+            cv_pdf: cvNombre,
+            cvArchivo: cvNombre,
+            cvDataUrl: datosForm.cvDataUrl || "",
+            fechaPostulacion: new Date().toISOString(),
+            estado: "Recibida",
+            fase: "esperando respuesta",
+            entrevista: "Por agendar",
+            encargado: "Amaro Villalobos Caseres",
+            codigoCarpeta: codigoCarpetaCreada,
+        };
+
+        setPostulaciones((prev) => [nuevaLocal, ...prev]);
+        setPuestoFormulario(null);
+        setTabActiva("postulaciones_activas");
+        setAlertaExito(
+            `Postulación enviada exitosamente para '${puesto.titulo}'. Carpeta privada creada: ${codigoCarpetaCreada}.`
+        );
+    };
+
+    if (mostrarAuth && !sesionPostulante) {
         return (
             <PortalAuthPostulante
                 onAutenticado={(nuevaSesion) => {
                     setSesionPostulante(nuevaSesion);
+                    setMostrarAuth(false);
                 }}
-                onVolver={onVolver}
+                onVolver={() => setMostrarAuth(false)}
             />
         );
     }
@@ -508,44 +645,76 @@ function CandidatoPage({ onVolver }) {
                             <Icono nombre="user" size={24} />
                         </div>
                         <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                            <span style={{ fontSize: "1.1rem", fontWeight: "bold", color: "#162936", lineHeight: "1.2" }}>
-                                {candidatoActivo?.nombre || sesionPostulante.usuario?.nombre}
-                            </span>
-                            <button
-                                type="button"
-                                onClick={() => setEditandoPerfil(true)}
-                                style={{
-                                    alignSelf: "flex-start",
-                                    background: "#fff",
-                                    border: "1px solid #223b4c",
-                                    borderRadius: "5px",
-                                    padding: "3px 12px",
-                                    fontSize: "12px",
-                                    fontWeight: "600",
-                                    color: "#223b4c",
-                                    cursor: "pointer",
-                                    transition: "all 0.15s ease",
-                                    display: "inline-flex",
-                                    alignItems: "center",
-                                    gap: "6px",
-                                }}
-                            >
-                                <Icono nombre="edit" size={13} />
-                                Editar perfil
-                            </button>
+                            {sesionPostulante ? (
+                                <>
+                                    <span style={{ fontSize: "1.1rem", fontWeight: "bold", color: "#162936", lineHeight: "1.2" }}>
+                                        {candidatoActivo?.nombre || sesionPostulante.usuario?.nombre}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => setEditandoPerfil(true)}
+                                        style={{
+                                            alignSelf: "flex-start",
+                                            background: "#fff",
+                                            border: "1px solid #223b4c",
+                                            borderRadius: "5px",
+                                            padding: "3px 12px",
+                                            fontSize: "12px",
+                                            fontWeight: "600",
+                                            color: "#223b4c",
+                                            cursor: "pointer",
+                                            transition: "all 0.15s ease",
+                                            display: "inline-flex",
+                                            alignItems: "center",
+                                            gap: "6px",
+                                        }}
+                                    >
+                                        <Icono nombre="edit" size={13} />
+                                        Editar perfil
+                                    </button>
+                                </>
+                            ) : (
+                                <>
+                                    <span style={{ fontSize: "1.05rem", fontWeight: "bold", color: "#162936", lineHeight: "1.2" }}>
+                                        Portal Público de Empleos · AquaChile
+                                    </span>
+                                    <span style={{ fontSize: "12px", color: "#5c7485" }}>
+                                        Consulta ofertas abiertas y postula sin iniciar sesión, o ingresa con tu cuenta
+                                    </span>
+                                </>
+                            )}
                         </div>
                     </div>
                 </div>
 
                 <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-                    <button
-                        type="button"
-                        className="boton-secundario"
-                        onClick={handleCerrarSesion}
-                        title="Cerrar sesión de postulante"
-                    >
-                        Cerrar Sesión
-                    </button>
+                    {sesionPostulante ? (
+                        <button
+                            type="button"
+                            className="boton-secundario"
+                            onClick={handleCerrarSesion}
+                            title="Cerrar sesión de postulante"
+                        >
+                            Cerrar Sesión
+                        </button>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={() => setMostrarAuth(true)}
+                            style={{
+                                padding: "8px 14px",
+                                borderRadius: "6px",
+                                border: "1px solid #223b4c",
+                                backgroundColor: "#223b4c",
+                                color: "white",
+                                fontSize: "13px",
+                                fontWeight: "600",
+                                cursor: "pointer",
+                            }}
+                        >
+                            Iniciar Sesión / Crear Cuenta
+                        </button>
+                    )}
 
                     {onVolver && (
                         <button
@@ -563,30 +732,39 @@ function CandidatoPage({ onVolver }) {
             <AlertaAviso tipo="exito" mensaje={alertaExito} onCerrar={() => setAlertaExito("")} />
             <AlertaAviso tipo="error" mensaje={alertaError} onCerrar={() => setAlertaError("")} />
 
-            {/* Vista condicional: Pantalla de Edición de Perfil vs Vista Principal con Pestañas */}
-            {editandoPerfil ? (
+            {/* Vista condicional: Edición de Perfil, Formulario Público o Pestañas Principales */}
+            {editandoPerfil && sesionPostulante ? (
                 <EditarPerfilPostulanteView
                     candidato={candidatoActivo}
                     onVolver={() => setEditandoPerfil(false)}
                     onGuardar={handleGuardarPerfil}
                 />
+            ) : puestoFormulario ? (
+                <div style={{ maxWidth: "780px", margin: "0 auto" }}>
+                    <FormularioPostulacion
+                        puesto={puestoFormulario}
+                        perfilPostulante={candidatoActivo}
+                        onCancelar={() => setPuestoFormulario(null)}
+                        onEnviar={handleEnviarPostulacionPublica}
+                    />
+                </div>
             ) : (
                 <>
                     {/* Pestañas de Navegación del Postulante */}
                     <nav className="nav-tabs-lista" style={{ marginBottom: "20px" }} aria-label="Navegación postulante">
                         <button
                             type="button"
-                            className={`nav-tab-boton ${tabActiva === "postulaciones_activas" ? "activo" : ""}`}
-                            onClick={() => setTabActiva("postulaciones_activas")}
-                        >
-                            Postulaciones activas ({misPostulaciones.length})
-                        </button>
-                        <button
-                            type="button"
                             className={`nav-tab-boton ${tabActiva === "ofertas_laborales" ? "activo" : ""}`}
                             onClick={() => setTabActiva("ofertas_laborales")}
                         >
                             Ofertas Laborales ({puestosAbiertos.length})
+                        </button>
+                        <button
+                            type="button"
+                            className={`nav-tab-boton ${tabActiva === "postulaciones_activas" ? "activo" : ""}`}
+                            onClick={() => setTabActiva("postulaciones_activas")}
+                        >
+                            Postulaciones activas ({misPostulaciones.length})
                         </button>
                     </nav>
 
@@ -595,11 +773,11 @@ function CandidatoPage({ onVolver }) {
                         <MisPostulacionesView postulaciones={misPostulaciones} />
                     )}
 
-                    {/* Pestaña 2: Catálogo de Ofertas Laborales con Postulación en 1 Clic */}
+                    {/* Pestaña 2: Catálogo de Ofertas Laborales */}
                     {tabActiva === "ofertas_laborales" && (
                         <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-                            {/* Banner de aviso si el perfil está incompleto (B4 -> F3) */}
-                            {perfilIncompleto && (
+                            {/* Banner de aviso si el perfil autenticado está incompleto (B4 -> F3) */}
+                            {sesionPostulante && perfilIncompleto && (
                                 <div
                                     role="alert"
                                     style={{
@@ -665,10 +843,13 @@ function CandidatoPage({ onVolver }) {
                                         Vacantes Disponibles en AquaChile
                                     </h2>
                                     <span style={{ fontSize: "13px", color: "gray" }}>
-                                        Postula en 1 clic directamente con los datos y el CV registrados en tu perfil ({candidatoActivo?.rut || "Sin RUT"})
+                                        {sesionPostulante
+                                            ? `Postula en 1 clic directamente con los datos y el CV registrados en tu perfil (${candidatoActivo?.rut || "Sin RUT"})`
+                                            : "Explora nuestras vacantes públicas, filtra por planta o área y postula adjuntando tu CV en PDF"}
                                     </span>
                                 </div>
 
+                                {sesionPostulante && (
                                 <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
                                     <span
                                         style={{
@@ -711,6 +892,7 @@ function CandidatoPage({ onVolver }) {
                                         Actualizar Perfil / CV
                                     </button>
                                 </div>
+                                )}
                             </div>
 
                             <GrillaIndicadores indicadores={indicadores} />
@@ -751,7 +933,21 @@ function CandidatoPage({ onVolver }) {
                                         ))}
                                     </select>
 
-                                    {(busqueda.trim() !== "" || filtroPlanta !== "todas") && (
+                                    <select
+                                        className="filtro-select"
+                                        value={filtroFamilia}
+                                        onChange={(e) => setFiltroFamilia(e.target.value)}
+                                        aria-label="Filtrar ofertas por área"
+                                    >
+                                        <option value="todas">Todas las Áreas</option>
+                                        {FAMILIAS_CARGO.map((fam) => (
+                                            <option key={fam} value={fam}>
+                                                {fam}
+                                            </option>
+                                        ))}
+                                    </select>
+
+                                    {(busqueda.trim() !== "" || filtroPlanta !== "todas" || filtroFamilia !== "todas") && (
                                         <button
                                             type="button"
                                             className="boton-limpiar-filtros"
@@ -780,9 +976,10 @@ function CandidatoPage({ onVolver }) {
                                             <TarjetaOferta
                                                 key={puesto.id}
                                                 puesto={puesto}
-                                                seleccionada={puestoPostulandoId === puesto.id}
+                                                seleccionada={puestoPostulandoId === puesto.id || puestoFormulario?.id === puesto.id}
                                                 yaPostulado={verificarYaPostulado(puesto)}
-                                                perfilIncompleto={perfilIncompleto}
+                                                perfilIncompleto={Boolean(sesionPostulante) && perfilIncompleto}
+                                                sesionIniciada={Boolean(sesionPostulante)}
                                                 onPostular={handlePostular}
                                                 onIrAPerfil={() => {
                                                     setAlertaError(

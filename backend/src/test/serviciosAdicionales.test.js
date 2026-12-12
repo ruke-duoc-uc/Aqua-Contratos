@@ -78,3 +78,79 @@ describe("Pauta: Documentación OpenAPI / Swagger (Punto 4)", () => {
         assert.equal(localizado.nombreArchivo, "licencia_profesional_a4.pdf");
     });
 });
+
+describe("EFT-E07: Carpeta Privada Única por Postulación, Validación PDF y Transcripción", () => {
+    it("debe validar extensión y firma %PDF- y rechazar archivos inválidos o mayores a 10 MB", () => {
+        const invalidoExt = cvStorageService.validarArchivoPdf({
+            nombreArchivo: "virus.exe",
+            cvDataUrl: "data:application/octet-stream;base64,TVqQAAMAAAA=",
+        });
+        assert.equal(invalidoExt.valido, false);
+
+        const invalidoContenido = cvStorageService.validarArchivoPdf({
+            nombreArchivo: "falso.pdf",
+            cvDataUrl: "data:application/pdf;base64," + Buffer.from("NO_ES_PDF").toString("base64"),
+        });
+        assert.equal(invalidoContenido.valido, false);
+
+        const pdfValido = cvStorageService.validarArchivoPdf({
+            nombreArchivo: "cv_real.pdf",
+            cvDataUrl: "data:application/pdf;base64," + Buffer.from("%PDF-1.4\n%%EOF").toString("base64"),
+        });
+        assert.equal(pdfValido.valido, true);
+    });
+
+    it("debe crear carpeta única por postulación con código único, informe y transcripción autorizada", () => {
+        const pdfBase64 = "data:application/pdf;base64," + Buffer.from("%PDF-1.4\n%%EOF").toString("base64");
+        const carpeta = cvStorageService.crearCarpetaPostulacion({
+            postulacionId: 777,
+            puestoTrabajoId: 3,
+            puestoTitulo: "Técnico de Mantenimiento",
+            candidatoId: 999,
+            nombre: "Camila Soto",
+            rut: "20.345.118-3",
+            cvDataUrl: pdfBase64,
+            nombreArchivo: "../../hack/cv_camila.pdf",
+        });
+
+        assert.equal(carpeta.ok, true);
+        assert.match(carpeta.codigoCarpeta, /^AQUA-P777-O3-/);
+        assert.equal(carpeta.archivoCv, "cv_camila.pdf");
+        assert.ok(fs.existsSync(carpeta.rutaCv));
+
+        const infGuardado = cvStorageService.guardarInformeEnCarpetaPostulacion({
+            codigoCarpeta: carpeta.codigoCarpeta,
+            postulacionId: 777,
+            informe: { id: 1, dictamen: "Recomendable" },
+        });
+        assert.equal(infGuardado.ok, true);
+
+        const sinAutorizacion = cvStorageService.guardarTranscripcionEnCarpetaPostulacion({
+            codigoCarpeta: carpeta.codigoCarpeta,
+            postulacionId: 777,
+            contenido: "Notas de entrevista",
+            autor: "Carolina Díaz",
+            autorizada: false,
+        });
+        assert.equal(sinAutorizacion.ok, false);
+        assert.equal(sinAutorizacion.codigo, "AUTORIZACION_REQUERIDA");
+
+        const conAutorizacion = cvStorageService.guardarTranscripcionEnCarpetaPostulacion({
+            codigoCarpeta: carpeta.codigoCarpeta,
+            postulacionId: 777,
+            contenido: "Candidata demuestra experiencia sólida en bombas hidráulicas.",
+            autor: "Carolina Díaz",
+            autorizada: true,
+        });
+        assert.equal(conAutorizacion.ok, true);
+
+        const contenido = cvStorageService.obtenerContenidoCarpetaPostulacion({
+            codigoCarpeta: carpeta.codigoCarpeta,
+            postulacionId: 777,
+        });
+        assert.equal(contenido.existe, true);
+        assert.ok(contenido.archivos.includes("cv_camila.pdf"));
+        assert.ok(contenido.archivos.includes("informe_psicolaboral_P777.json"));
+        assert.ok(contenido.archivos.includes("transcripcion_entrevista_P777.txt"));
+    });
+});

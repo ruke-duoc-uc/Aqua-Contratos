@@ -3,14 +3,15 @@
  */
 import { Router } from "express";
 import { solicitudesController } from "../controllers/solicitudesController.js";
+import { verificarToken, verificarRol, ROLES_EMPLEADO } from "../middlewares/authMiddleware.js";
 
 const router = Router();
 
 // GET /api/solicitudes (soporta ?busqueda= &estado= &planta= &evaluador=)
-router.get("/", solicitudesController.listar);
+router.get("/", verificarToken, verificarRol(ROLES_EMPLEADO), solicitudesController.listar);
 
 // GET /api/solicitudes/:id
-router.get("/:id", solicitudesController.obtenerPorId);
+router.get("/:id", verificarToken, verificarRol(ROLES_EMPLEADO), solicitudesController.obtenerPorId);
 
 // POST /api/solicitudes (Desactivado: Endpoint legacy. Las postulaciones se gestionan mediante POST /api/postulaciones)
 router.post("/", (req, res) => {
@@ -20,10 +21,10 @@ router.post("/", (req, res) => {
     });
 });
 
-// PATCH /api/solicitudes/:id/estado (cambia estado del flujo)
-router.patch("/:id/estado", solicitudesController.cambiarEstado);
+// PATCH /api/solicitudes/:id/estado (cambia estado del flujo: solo analista o evaluador)
+router.patch("/:id/estado", verificarToken, verificarRol(["analista", "evaluador"]), solicitudesController.cambiarEstado);
 
-// PATCH /api/solicitudes/:id/evaluacion (guarda dictamen y conclusiones psicolaborales)
-router.patch("/:id/evaluacion", solicitudesController.registrarEvaluacion);
+// PATCH /api/solicitudes/:id/evaluacion (guarda dictamen y conclusiones psicolaborales: exclusivo evaluador)
+router.patch("/:id/evaluacion", verificarToken, verificarRol(["evaluador"]), solicitudesController.registrarEvaluacion);
 
 export default router;
