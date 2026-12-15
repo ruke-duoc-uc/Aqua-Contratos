@@ -98,6 +98,10 @@ const postulacionSchema = new mongoose.Schema(
         evaluadorAsignado: { type: String, default: "Sin Asignar" },
         fechaEntrevista: { type: String, default: null },
         tipoCitacion: { type: String, default: "Entrevistas físicas" },
+        eventoCalendarId: { type: String, default: "" },
+        estadoReserva: { type: String, default: "Sin reserva" },
+        evaluadorEmail: { type: String, default: "" },
+        historialReservas: { type: Array, default: [] },
         enlaceGoogleMeet: { type: String, default: "" },
         urlGoogleCalendar: { type: String, default: "" },
         respuestaCandidato: { type: String, default: "Pendiente" },
@@ -210,6 +214,29 @@ const etiquetaSchema = new mongoose.Schema(
     }
 );
 
+// 8. Esquema de Registro de Notificaciones por Correo (Resend · EFT-E08)
+const notificacionCorreoSchema = new mongoose.Schema(
+    {
+        id: { type: Number, required: true, unique: true, index: true },
+        tipo: { type: String, required: true, trim: true },
+        evento: { type: String, required: true, trim: true },
+        destinatario: { type: String, default: "", trim: true },
+        asunto: { type: String, default: "", trim: true },
+        estado: { type: String, required: true, default: "enviado" }, // "enviado" | "simulacion" | "error" | "omitido"
+        modo: { type: String, default: "simulacion" },
+        resendId: { type: String, default: null },
+        error: { type: String, default: null },
+        postulacionId: { type: Number, default: null, index: true },
+        candidatoId: { type: Number, default: null, index: true },
+        fecha: { type: String, required: true },
+    },
+    {
+        collection: "notificaciones_correo",
+        toJSON: toCleanObject,
+        toObject: toCleanObject,
+    }
+);
+
 export const CandidatoModel =
     mongoose.models.Candidato || mongoose.model("Candidato", candidatoSchema);
 export const PuestoTrabajoModel =
@@ -224,3 +251,5 @@ export const AreaTrabajoModel =
     mongoose.models.AreaTrabajo || mongoose.model("AreaTrabajo", areasSchema);
 export const EtiquetaModel =
     mongoose.models.Etiqueta || mongoose.model("Etiqueta", etiquetaSchema);
+export const NotificacionCorreoModel =
+    mongoose.models.NotificacionCorreo || mongoose.model("NotificacionCorreo", notificacionCorreoSchema);

@@ -10,6 +10,8 @@ import GestionCandidatosView from "../components/GestionCandidatosView";
 import GestionPuestosView from "../components/GestionPuestosView";
 import ModalCrearPuesto from "../components/ModalCrearPuesto";
 import AgendaEntrevistasView from "../components/AgendaEntrevistasView";
+import TableroKanbanView from "../components/TableroKanbanView";
+import DashboardGestionJefatura from "../components/DashboardGestionJefatura";
 import { api } from "../services/api";
 import { obtenerSesionEmpleado } from "../services/empleadosStorage";
 import {
@@ -361,6 +363,7 @@ function JefaturaPage({ onVolver }) {
         enlaceGoogleMeet,
         urlGoogleCalendar,
         observaciones,
+        candidatoEmail,
     }) => {
         try {
             const actualizado = await api.agendarEntrevistaPostulacion(postulacionId, {
@@ -370,6 +373,7 @@ function JefaturaPage({ onVolver }) {
                 enlaceGoogleMeet,
                 urlGoogleCalendar,
                 observaciones,
+                candidatoEmail,
             });
             setPostulaciones((prev) => {
                 const list = prev.map((p) => (p.id === postulacionId ? { ...p, ...actualizado } : p));
@@ -556,6 +560,7 @@ function JefaturaPage({ onVolver }) {
                 onVolver={onVolver}
                 tabs={[
                     { id: "dashboard", label: "Dashboard Operativo" },
+                    { id: "kanban", label: "Tablero Kanban" },
                     { id: "puestos", label: "Ofertas de Trabajo" },
                     { id: "postulantesPorPuesto", label: "Lista de Candidatos" },
                     { id: "entrevistas", label: "Calendario y Citaciones" },
@@ -596,12 +601,27 @@ function JefaturaPage({ onVolver }) {
 
                     <GrillaIndicadores indicadores={indicadores} />
 
+                    <DashboardGestionJefatura
+                        candidatos={candidatosDelArea}
+                        postulaciones={postulacionesDelArea}
+                        areaNombre={nombreAreaJefe || "Área Operativa"}
+                        onVerCandidato={setSolicitudSeleccionada}
+                    />
+
                     <GestionCandidatosView
                         candidatos={candidatosDelArea}
                         rolActual={rolActual}
                         onVerDetalle={setSolicitudSeleccionada}
                     />
                 </>
+            )}
+
+            {tabActiva === "kanban" && (
+                <TableroKanbanView
+                    items={candidatosDelArea}
+                    soloLectura={true}
+                    onVerDetalle={setSolicitudSeleccionada}
+                />
             )}
 
             {tabActiva === "entrevistas" && (
@@ -662,6 +682,7 @@ function JefaturaPage({ onVolver }) {
             />
 
             <ModalSolicitarInforme
+                key={modalCrearInformeAbierto ? "solicitar-informe-abierto" : "solicitar-informe-cerrado"}
                 isOpen={modalCrearInformeAbierto}
                 candidatos={candidatosDelArea}
                 onCerrar={() => setModalCrearInformeAbierto(false)}
@@ -678,7 +699,6 @@ function JefaturaPage({ onVolver }) {
                 onCerrar={() => setInformeSeleccionado(null)}
                 onAgregarPregunta={handleAgregarPreguntaInforme}
                 onCambiarEstadoInforme={handleCambiarEstadoInforme}
-                onCambiarEstado={handleCambiarEstadoInforme}
             />
 
             <ModalCrearPuesto

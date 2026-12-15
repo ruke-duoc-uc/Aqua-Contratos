@@ -9,7 +9,10 @@
     "dev:frontend": "npm --prefix vcm-psicolaboral run dev",
     "build:frontend": "npm --prefix vcm-psicolaboral run build",
     "lint:frontend": "npm --prefix vcm-psicolaboral run lint",
+    "test:backend": "npm --prefix backend test",
+    "test:coverage:backend": "npm --prefix backend run test:coverage",
     "test:frontend": "npm --prefix vcm-psicolaboral test",
+    "test:coverage:frontend": "npm --prefix vcm-psicolaboral run test:coverage",
     "test": "npm --prefix vcm-psicolaboral test",
     "install:all": "npm --prefix backend install && npm --prefix vcm-psicolaboral install"
   },

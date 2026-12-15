@@ -1,26 +1,58 @@
 /**
- * Servicio de Integración con Google Calendar API y Google Meet (Nivel 4)
- * 
+ * Servicio de Integración con Google Calendar API y Google Meet (EFT-E09)
+ *
  * Permite:
- * 1. Flujo OAuth 2.0 oficial para conectar cuentas Google con permisos de calendario.
- * 2. Creación de eventos reales en Google Calendar con generación automática de sala Google Meet
- *    mediante la API v3 (conferenceDataVersion=1).
- * 3. Modo fallback inteligente y robusto cuando no se han cargado credenciales de Google Cloud,
- *    garantizando que la plataforma siga funcionando sin romper pruebas ni entornos locales.
+ * 1. Flujo OAuth 2.0 oficial con protección CSRF (`state`) para conectar cuentas Google.
+ * 2. Creación y reprogramación (`PATCH`) de eventos reales en Google Calendar con
+ *    sala Google Meet (`conferenceDataVersion=1`) e invitaciones a candidato y evaluador.
+ * 3. Consulta de eventos existentes y fallback inteligente cuando no hay credenciales OAuth.
  */
+import crypto from "node:crypto";
 
 let tokensEnMemoria = {
     accessToken: null,
-    refreshToken: process.env.GOOGLE_REFRESH_TOKEN || null,
+    refreshToken: null,
     expiresAt: null,
 };
 
+const estadosOAuthPendientes = new Map();
+const OAUTH_STATE_TTL_MS = 10 * 60 * 1000; // 10 minutos
+
+function limpiarEstadosExpirados() {
+    const ahora = Date.now();
+    for (const [clave, exp] of estadosOAuthPendientes.entries()) {
+        if (exp <= ahora) estadosOAuthPendientes.delete(clave);
+    }
+}
+
+export function generarEstadoOAuth() {
+    limpiarEstadosExpirados();
+    const state = crypto.randomBytes(24).toString("hex");
+    estadosOAuthPendientes.set(state, Date.now() + OAUTH_STATE_TTL_MS);
+    return state;
+}
+
+export function validarEstadoOAuth(state) {
+    limpiarEstadosExpirados();
+    if (!state || typeof state !== "string") return false;
+    const exp = estadosOAuthPendientes.get(state);
+    if (!exp || exp <= Date.now()) return false;
+    estadosOAuthPendientes.delete(state);
+    return true;
+}
+
 function configGoogle() {
     return {
-        clientId: process.env.GOOGLE_CLIENT_ID || "",
-        clientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
-        redirectUri: process.env.GOOGLE_REDIRECT_URI || "http://localhost:4000/api/calendar/oauth2callback",
-        refreshToken: process.env.GOOGLE_REFRESH_TOKEN || tokensEnMemoria.refreshToken || "",
+        clientId: (process.env.GOOGLE_CLIENT_ID || "").trim(),
+        clientSecret: (process.env.GOOGLE_CLIENT_SECRET || "").trim(),
+        redirectUri: (
+            process.env.GOOGLE_REDIRECT_URI || "http://localhost:4000/api/calendar/oauth2callback"
+        ).trim(),
+        refreshToken: (
+            process.env.GOOGLE_REFRESH_TOKEN ||
+            tokensEnMemoria.refreshToken ||
+            ""
+        ).trim(),
     };
 }
 
@@ -31,7 +63,10 @@ export function obtenerEstadoIntegracion() {
     const config = configGoogle();
     const tieneCredenciales = Boolean(config.clientId && config.clientSecret);
     const tieneRefreshToken = Boolean(config.refreshToken);
-    const modo = tieneCredenciales && tieneRefreshToken ? "google_api_activo" : "modo_fallback_plantilla";
+    const modo =
+        tieneCredenciales && tieneRefreshToken
+            ? "google_api_activo"
+            : "modo_fallback_plantilla";
 
     return {
         ok: true,
@@ -41,12 +76,12 @@ export function obtenerEstadoIntegracion() {
         refreshTokenConfigurado: tieneRefreshToken,
         redirectUri: config.redirectUri,
         instrucciones:
-            "Para activar Google Calendar API y Google Meet en tiempo real, configure GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET y GOOGLE_REFRESH_TOKEN en el archivo .env del backend.",
+            "Para activar Google Calendar API y Google Meet en tiempo real, configure GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET y GOOGLE_REFRESH_TOKEN en backend/.env.",
     };
 }
 
 /**
- * Genera la URL oficial de Google OAuth 2.0 para que el evaluador/administrador autorice a la aplicación
+ * Genera la URL oficial de Google OAuth 2.0 con parámetro `state` anti-CSRF
  */
 export function obtenerUrlAutorizacionGoogle() {
     const config = configGoogle();
@@ -54,6 +89,7 @@ export function obtenerUrlAutorizacionGoogle() {
         return null;
     }
 
+    const state = generarEstadoOAuth();
     const params = new URLSearchParams({
         client_id: config.clientId,
         redirect_uri: config.redirectUri,
@@ -61,6 +97,7 @@ export function obtenerUrlAutorizacionGoogle() {
         scope: "https://www.googleapis.com/auth/calendar.events",
         access_type: "offline",
         prompt: "consent",
+        state,
     });
 
     return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
@@ -91,7 +128,9 @@ export async function intercambiarCodigoPorTokens(codigo) {
 
     const data = await respuesta.json();
     if (!respuesta.ok || data.error) {
-        throw new Error(data.error_description || data.error || "Fallo en la autenticación OAuth con Google");
+        throw new Error(
+            data.error_description || data.error || "Fallo en la autenticación OAuth con Google"
+        );
     }
 
     tokensEnMemoria.accessToken = data.access_token;
@@ -111,7 +150,11 @@ export async function intercambiarCodigoPorTokens(codigo) {
  * Obtiene un access_token válido, renovándolo con refresh_token si ha caducado
  */
 async function obtenerAccessTokenValido() {
-    if (tokensEnMemoria.accessToken && tokensEnMemoria.expiresAt && Date.now() < tokensEnMemoria.expiresAt - 60000) {
+    if (
+        tokensEnMemoria.accessToken &&
+        tokensEnMemoria.expiresAt &&
+        Date.now() < tokensEnMemoria.expiresAt - 60000
+    ) {
         return tokensEnMemoria.accessToken;
     }
 
@@ -149,7 +192,7 @@ async function obtenerAccessTokenValido() {
 }
 
 /**
- * Genera un enlace sintético pero formateado de Google Meet como fallback
+ * Genera un enlace formateado de Google Meet como fallback de desarrollo
  */
 export function generarEnlaceMeetFallback(semilla = "") {
     const limpio = String(semilla || Date.now())
@@ -163,6 +206,25 @@ export function generarEnlaceMeetFallback(semilla = "") {
 }
 
 /**
+ * Construye lista de invitados deduplicada (candidato + evaluador)
+ */
+function construirListaInvitados({ candidatoEmail, candidatoNombre, evaluadorEmail, evaluador }) {
+    const vistos = new Set();
+    const lista = [];
+
+    const agregar = (email, displayName) => {
+        const limpio = String(email || "").trim().toLowerCase();
+        if (!limpio || !limpio.includes("@") || vistos.has(limpio)) return;
+        vistos.add(limpio);
+        lista.push({ email: limpio, displayName: displayName || limpio });
+    };
+
+    agregar(candidatoEmail, candidatoNombre || "Postulante");
+    agregar(evaluadorEmail, evaluador || "Evaluador AquaChile");
+    return lista;
+}
+
+/**
  * Construye una URL de plantilla web de Google Calendar
  */
 export function construirUrlTemplateGoogleCalendar({
@@ -172,6 +234,7 @@ export function construirUrlTemplateGoogleCalendar({
     descripcion = "",
     ubicacion = "",
     candidatoEmail = "",
+    evaluadorEmail = "",
 }) {
     let fechaObj = new Date(fechaHora);
     if (isNaN(fechaObj.getTime())) {
@@ -197,35 +260,19 @@ export function construirUrlTemplateGoogleCalendar({
         location: ubicacion || "",
     });
 
-    if (candidatoEmail && candidatoEmail.includes("@")) {
-        params.append("add", candidatoEmail.trim());
+    const invitados = construirListaInvitados({ candidatoEmail, evaluadorEmail });
+    for (const inv of invitados) {
+        params.append("add", inv.email);
     }
 
     return `https://calendar.google.com/calendar/render?${params.toString()}`;
 }
 
 /**
- * Crea una citación completa con Google Calendar API v3 y Google Meet
- * 
- * Si OAuth está activo:
- *   Inserta el evento en Google Calendar usando conferenceDataVersion=1 para crear
- *   una sala de videollamada real de Google Meet (`hangoutLink`).
- * 
- * Si no hay credenciales OAuth (desarrollo / demo):
- *   Retorna URLs oficiales con plantilla pre-llenada y enlace Meet estructurado.
- * 
- * @param {{
- *   titulo: string,
- *   cargo: string,
- *   candidatoNombre: string,
- *   candidatoEmail?: string,
- *   fechaHora: string,
- *   tipoCitacion: string,
- *   evaluador?: string,
- *   planta?: string,
- *   observaciones?: string,
- *   duracionMinutos?: number,
- * }} datos
+ * Crea o reprograma una citación completa con Google Calendar API v3 y Google Meet.
+ *
+ * Si OAuth está activo y viene `eventoIdExistente`, ejecuta PATCH sobre el evento
+ * existente para reprogramarlo sin duplicar invitaciones.
  */
 export async function crearCitacionGoogleCalendarConMeet(datos) {
     const {
@@ -233,13 +280,16 @@ export async function crearCitacionGoogleCalendarConMeet(datos) {
         cargo,
         candidatoNombre,
         candidatoEmail,
+        evaluadorEmail,
         fechaHora,
         tipoCitacion = "Entrevistas online",
         evaluador,
         planta = "Puerto Montt",
         observaciones = "",
         duracionMinutos = 60,
-    } = datos;
+        eventoIdExistente = "",
+        esReprogramacion = false,
+    } = datos || {};
 
     const esOnline = tipoCitacion === "Entrevistas online";
     const tituloFinal =
@@ -266,9 +316,16 @@ export async function crearCitacionGoogleCalendarConMeet(datos) {
         .filter(Boolean)
         .join("\n");
 
-    const ubicacion = esOnline ? "Google Meet (Videollamada Online)" : `Planta AquaChile · ${planta}`;
+    const ubicacion = esOnline
+        ? "Google Meet (Videollamada Online)"
+        : `Planta AquaChile · ${planta}`;
+    const attendees = construirListaInvitados({
+        candidatoEmail,
+        candidatoNombre,
+        evaluadorEmail,
+        evaluador,
+    });
 
-    // Intentar vía Google Calendar API oficial con OAuth
     const token = await obtenerAccessTokenValido();
     if (token) {
         try {
@@ -284,58 +341,62 @@ export async function crearCitacionGoogleCalendarConMeet(datos) {
                     dateTime: fechaFinObj.toISOString(),
                     timeZone: "America/Santiago",
                 },
-                attendees:
-                    candidatoEmail && candidatoEmail.includes("@")
-                        ? [{ email: candidatoEmail.trim(), displayName: candidatoNombre || "Postulante" }]
-                        : [],
+                attendees,
             };
 
-            if (esOnline) {
+            const esPatch = Boolean(eventoIdExistente && !String(eventoIdExistente).startsWith("local-"));
+            if (esOnline && !esPatch) {
                 bodyEvento.conferenceData = {
                     createRequest: {
                         requestId: `aqua-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-                        conferenceSolutionKey: {
-                            type: "hangoutsMeet",
-                        },
+                        conferenceSolutionKey: { type: "hangoutsMeet" },
                     },
                 };
             }
 
-            const resGoogle = await fetch(
-                "https://www.googleapis.com/calendar/v3/calendars/primary/events?conferenceDataVersion=1&sendUpdates=all",
-                {
-                    method: "POST",
-                    headers: {
-                        Authorization: `Bearer ${token}`,
-                        "Content-Type": "application/json",
-                    },
-                    body: JSON.stringify(bodyEvento),
-                }
-            );
+            const endpoint = esPatch
+                ? `https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(eventoIdExistente)}?conferenceDataVersion=1&sendUpdates=all`
+                : "https://www.googleapis.com/calendar/v3/calendars/primary/events?conferenceDataVersion=1&sendUpdates=all";
 
-            const eventoCreado = await resGoogle.json();
-            if (resGoogle.ok && eventoCreado.id) {
+            const resGoogle = await fetch(endpoint, {
+                method: esPatch ? "PATCH" : "POST",
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify(bodyEvento),
+            });
+
+            const eventoResultado = await resGoogle.json();
+            if (resGoogle.ok && eventoResultado.id) {
                 const meetOficial =
-                    eventoCreado.hangoutLink ||
-                    eventoCreado.conferenceData?.entryPoints?.find((ep) => ep.entryPointType === "video")?.uri ||
+                    eventoResultado.hangoutLink ||
+                    eventoResultado.conferenceData?.entryPoints?.find(
+                        (ep) => ep.entryPointType === "video"
+                    )?.uri ||
                     null;
 
                 return {
                     ok: true,
                     modo: "google_calendar_api",
-                    eventoId: eventoCreado.id,
-                    urlGoogleCalendar: eventoCreado.htmlLink,
-                    enlaceGoogleMeet: meetOficial || (esOnline ? generarEnlaceMeetFallback(candidatoNombre) : null),
-                    mensaje: "Evento creado exitosamente en Google Calendar con sala Google Meet.",
+                    reprogramado: esPatch || esReprogramacion,
+                    eventoId: eventoResultado.id,
+                    invitados: attendees.map((a) => a.email),
+                    urlGoogleCalendar: eventoResultado.htmlLink,
+                    enlaceGoogleMeet:
+                        meetOficial || (esOnline ? generarEnlaceMeetFallback(candidatoNombre) : ""),
+                    mensaje: esPatch
+                        ? "Reserva reprogramada exitosamente en Google Calendar."
+                        : "Evento creado exitosamente en Google Calendar con sala Google Meet.",
                 };
             }
-            console.warn("[google-calendar] Google API respondió con error:", eventoCreado);
+            console.warn("[google-calendar] Google API respondió con error:", eventoResultado);
         } catch (errApi) {
             console.warn("[google-calendar] Error al comunicarse con Google Calendar API:", errApi.message);
         }
     }
 
-    // Modo Fallback Inteligente (plantilla web oficial + meet estructurado)
+    // Modo Fallback (plantilla web oficial cuando no existe OAuth activo)
     const meetFallback = esOnline ? generarEnlaceMeetFallback(candidatoNombre || "aquachile") : "";
     const urlTemplate = construirUrlTemplateGoogleCalendar({
         titulo: tituloFinal,
@@ -344,14 +405,68 @@ export async function crearCitacionGoogleCalendarConMeet(datos) {
         descripcion: esOnline ? `${descripcion}\nEnlace Google Meet: ${meetFallback}` : descripcion,
         ubicacion: esOnline ? meetFallback : ubicacion,
         candidatoEmail,
+        evaluadorEmail,
     });
+
+    const idReserva =
+        eventoIdExistente || `local-${crypto.randomBytes(6).toString("hex")}`;
 
     return {
         ok: true,
         modo: "fallback_plantilla_web",
+        reprogramado: Boolean(eventoIdExistente || esReprogramacion),
+        eventoId: idReserva,
+        invitados: attendees.map((a) => a.email),
         urlGoogleCalendar: urlTemplate,
         enlaceGoogleMeet: meetFallback,
         mensaje:
-            "Citación generada mediante plantilla oficial de Google Calendar y sala Meet (modo sin OAuth en vivo).",
+            "Citación generada mediante plantilla de Google Calendar (configure OAuth en backend/.env para sincronización en tiempo real).",
+    };
+}
+
+/**
+ * Reprograma explícitamente una reserva existente por su eventoId
+ */
+export async function reprogramarCitacionGoogleCalendar(eventoId, datos) {
+    return crearCitacionGoogleCalendarConMeet({
+        ...datos,
+        eventoIdExistente: eventoId,
+        esReprogramacion: true,
+    });
+}
+
+/**
+ * Consulta un evento registrado en Google Calendar API si OAuth está activo
+ */
+export async function consultarEventoGoogleCalendar(eventoId) {
+    if (!eventoId || String(eventoId).startsWith("local-")) {
+        return { ok: true, modo: "local", eventoId, existeRemoto: false };
+    }
+    const token = await obtenerAccessTokenValido();
+    if (!token) {
+        return { ok: true, modo: "sin_oauth", eventoId, existeRemoto: false };
+    }
+
+    const resGoogle = await fetch(
+        `https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(eventoId)}`,
+        {
+            headers: { Authorization: `Bearer ${token}` },
+        }
+    );
+    const data = await resGoogle.json();
+    if (!resGoogle.ok) {
+        return { ok: false, modo: "google_calendar_api", eventoId, error: data?.error?.message || "Evento no encontrado" };
+    }
+    return {
+        ok: true,
+        modo: "google_calendar_api",
+        existeRemoto: true,
+        eventoId: data.id,
+        estado: data.status,
+        urlGoogleCalendar: data.htmlLink,
+        enlaceGoogleMeet: data.hangoutLink || null,
+        inicio: data.start?.dateTime || null,
+        fin: data.end?.dateTime || null,
+        invitados: (data.attendees || []).map((a) => ({ email: a.email, estado: a.responseStatus })),
     };
 }

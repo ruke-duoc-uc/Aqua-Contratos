@@ -12,7 +12,12 @@ export const ROLES_EMPLEADO = ["analista", "evaluador", "jefatura"];
  * Obtiene la clave secreta JWT en tiempo de ejecución para respetar variables cargadas por dotenv.
  */
 export function obtenerJwtSecret() {
-    return process.env.JWT_SECRET || "aqua_contratos_secret_key_jwt_2026_super_seguro";
+    const secreto = (process.env.JWT_SECRET || "").trim();
+    if (secreto) return secreto;
+    if (process.env.NODE_ENV === "production") {
+        throw new Error("JWT_SECRET obligatorio en entorno de producción.");
+    }
+    return "aqua_contratos_dev_jwt_secret_no_usar_en_produccion";
 }
 
 /**
@@ -45,6 +50,17 @@ export function puedeAccederCandidato(usuario, candidatoIdObjetivo) {
 }
 
 /**
+ * Valida la segregación por área operativa para el rol jefatura.
+ * Analistas y evaluadores operan transversalmente; jefatura solo sobre su propia área.
+ */
+export function puedeAccederArea(usuario, areaIdObjetivo) {
+    if (!usuario) return false;
+    if (usuario.rol !== "jefatura") return true;
+    if (!usuario.area_id || !areaIdObjetivo) return true;
+    return Number(usuario.area_id) === Number(areaIdObjetivo);
+}
+
+/**
  * Middleware obligatorio: valida que la petición contenga un Bearer token JWT válido.
  */
 export function verificarToken(req, res, next) {
@@ -61,11 +77,10 @@ export function verificarToken(req, res, next) {
         const decoded = jwt.verify(token, obtenerJwtSecret());
         req.usuario = decoded;
         next();
-    } catch (error) {
+    } catch {
         return res.status(401).json({
             ok: false,
             mensaje: "Token de autenticación inválido o expirado. Inicie sesión nuevamente.",
-            error: error.message,
         });
     }
 }

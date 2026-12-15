@@ -9,16 +9,26 @@ const API_BASE_URL =
 function obtenerTokenSesion() {
     try {
         if (typeof localStorage === "undefined") return null;
-        const sesionEmpleado = localStorage.getItem("aqua_sesion_empleado");
-        if (sesionEmpleado) {
-            const parsed = JSON.parse(sesionEmpleado);
-            if (parsed.token) return parsed.token;
+        const rutaActual = typeof window !== "undefined" ? window.location?.pathname || "" : "";
+        const esRutaPostulante =
+            rutaActual.startsWith("/candidato") || rutaActual.startsWith("/postular");
+
+        const leerToken = (clave) => {
+            const raw = localStorage.getItem(clave);
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            return parsed?.token || null;
+        };
+
+        if (esRutaPostulante) {
+            // En el portal de postulantes nunca reutilizar el token corporativo de empleado
+            return leerToken("aqua_contratos_sesion_postulante_v1");
         }
-        const sesionPostulante = localStorage.getItem("aqua_contratos_sesion_postulante_v1");
-        if (sesionPostulante) {
-            const parsed = JSON.parse(sesionPostulante);
-            if (parsed.token) return parsed.token;
-        }
+
+        return (
+            leerToken("aqua_sesion_empleado") ||
+            leerToken("aqua_contratos_sesion_postulante_v1")
+        );
     } catch {
         // Ignorar en entornos sin localStorage
     }
@@ -203,13 +213,23 @@ export const api = {
 
     async agendarEntrevistaPostulacion(
         id,
-        { fechaEntrevista, evaluadorAsignado, tipoCitacion, enlaceGoogleMeet, urlGoogleCalendar, observaciones, candidatoEmail }
+        {
+            fechaEntrevista,
+            evaluadorAsignado,
+            evaluadorEmail,
+            tipoCitacion,
+            enlaceGoogleMeet,
+            urlGoogleCalendar,
+            observaciones,
+            candidatoEmail,
+        }
     ) {
         const res = await request(`/postulaciones/${id}/agendar`, {
             method: "PATCH",
             body: JSON.stringify({
                 fechaEntrevista,
                 evaluadorAsignado,
+                evaluadorEmail,
                 tipoCitacion,
                 enlaceGoogleMeet,
                 urlGoogleCalendar,
@@ -343,6 +363,15 @@ export const api = {
         return res.datos;
     },
 
+    async getNotificacionesCorreo({ postulacionId, candidatoId, limite } = {}) {
+        const params = new URLSearchParams();
+        if (postulacionId) params.append("postulacionId", postulacionId);
+        if (candidatoId) params.append("candidatoId", candidatoId);
+        if (limite) params.append("limite", limite);
+        const query = params.toString() ? `?${params.toString()}` : "";
+        return request(`/dashboard/notificaciones${query}`);
+    },
+
     async getCatalogos() {
         const res = await request("/dashboard/catalogos");
         return res.datos;
@@ -446,6 +475,17 @@ export const api = {
         });
     },
 
+    async reprogramarCitacionCalendar(eventoId, datosCitacion) {
+        return request(`/calendar/citacion/${encodeURIComponent(eventoId)}`, {
+            method: "PATCH",
+            body: JSON.stringify(datosCitacion),
+        });
+    },
+
+    async consultarCitacionCalendar(eventoId) {
+        return request(`/calendar/citacion/${encodeURIComponent(eventoId)}`);
+    },
+
     // ==================== ASISTENTE DE INTELIGENCIA ARTIFICIAL ====================
     async analizarCandidatoConIa(datos) {
         return request("/ia/analizar-candidato", {
@@ -496,6 +536,21 @@ export const api = {
         const enlace = document.createElement("a");
         enlace.href = blobUrl;
         enlace.download = nombreDescarga || archivo || "documento.pdf";
+        document.body.appendChild(enlace);
+        enlace.click();
+        enlace.remove();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+        return true;
+    },
+
+    async descargarTranscripcionPostulacion(postulacionId, nombreDescarga) {
+        const blob = await this.fetchArchivoAutenticado(
+            `${API_BASE_URL}/postulaciones/${postulacionId}/carpeta/transcripcion`
+        );
+        const blobUrl = URL.createObjectURL(blob);
+        const enlace = document.createElement("a");
+        enlace.href = blobUrl;
+        enlace.download = nombreDescarga || `transcripcion_entrevista_P${postulacionId}.txt`;
         document.body.appendChild(enlace);
         enlace.click();
         enlace.remove();

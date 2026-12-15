@@ -22,10 +22,21 @@ import { swaggerSpec } from "./docs/swaggerSpec.js";
 import { notFoundHandler, errorHandler } from "./middlewares/errorHandler.js";
 
 const app = express();
+app.disable("x-powered-by");
+
+// Cabeceras básicas de endurecimiento HTTP
+app.use((req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Frame-Options", "SAMEORIGIN");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    next();
+});
 
 // Middlewares globales
 app.use((req, res, next) => {
-    console.log(`[HTTP] ${req.method} ${req.originalUrl}`);
+    if (process.env.NODE_ENV !== "test") {
+        console.log(`[HTTP] ${req.method} ${req.originalUrl}`);
+    }
     next();
 });
 app.use(cors({
@@ -61,6 +72,7 @@ app.get("/api", (req, res) => {
 });
 
 // Documentación de API interactiva (Swagger / OpenAPI)
+app.get("/api/docs.json", (req, res) => res.json(swaggerSpec));
 app.use("/api/docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
 // Rutas de entidades del sistema

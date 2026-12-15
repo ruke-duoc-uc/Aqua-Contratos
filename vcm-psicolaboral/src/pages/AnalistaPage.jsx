@@ -7,6 +7,7 @@ import BandejaInformesView from "../components/BandejaInformesView";
 import PostulantesPorPuestoView from "../components/PostulantesPorPuestoView";
 import GestionCandidatosView from "../components/GestionCandidatosView";
 import AgendaEntrevistasView from "../components/AgendaEntrevistasView";
+import TableroKanbanView from "../components/TableroKanbanView";
 import { api } from "../services/api";
 import {
     cargarCandidatosGlobales,
@@ -273,6 +274,15 @@ function AnalistaPage({ onVolver }) {
                         onEditarCandidato={setCandidatoAEditar}
                     />
                 </>
+            )}
+
+            {tabActiva === "kanban" && (
+                <TableroKanbanView
+                    items={candidatos}
+                    soloLectura={false}
+                    onCambiarEstado={handleCambiarEstado}
+                    onVerDetalle={setSolicitudSeleccionada}
+                />
             )}
 
             {tabActiva === "entrevistas" && (

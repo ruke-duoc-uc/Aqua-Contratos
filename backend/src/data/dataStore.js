@@ -134,7 +134,18 @@ export const dataStore = {
 
     async agendarEntrevistaPostulacion(
         id,
-        { fechaEntrevista, evaluadorAsignado, tipoCitacion, enlaceGoogleMeet, urlGoogleCalendar, observaciones }
+        {
+            fechaEntrevista,
+            evaluadorAsignado,
+            evaluadorEmail,
+            tipoCitacion,
+            eventoCalendarId,
+            estadoReserva,
+            historialReservas,
+            enlaceGoogleMeet,
+            urlGoogleCalendar,
+            observaciones,
+        }
     ) {
         const payload = {
             fechaEntrevista,
@@ -142,7 +153,11 @@ export const dataStore = {
             respuestaCandidato: "Pendiente",
         };
         if (evaluadorAsignado) payload.evaluadorAsignado = evaluadorAsignado;
+        if (evaluadorEmail !== undefined) payload.evaluadorEmail = evaluadorEmail;
         if (tipoCitacion) payload.tipoCitacion = tipoCitacion;
+        if (eventoCalendarId !== undefined) payload.eventoCalendarId = eventoCalendarId;
+        if (estadoReserva !== undefined) payload.estadoReserva = estadoReserva;
+        if (historialReservas !== undefined) payload.historialReservas = historialReservas;
         if (enlaceGoogleMeet !== undefined) payload.enlaceGoogleMeet = enlaceGoogleMeet;
         if (urlGoogleCalendar !== undefined) payload.urlGoogleCalendar = urlGoogleCalendar;
         if (observaciones !== undefined) payload.observaciones = observaciones;
@@ -160,13 +175,38 @@ export const dataStore = {
         return db.actualizarPostulacion(id, payload);
     },
 
-    async evaluarPostulacion(id, { dictamenPsicologico, observaciones, conclusiones }) {
-        return db.actualizarPostulacion(id, {
+    async evaluarPostulacion(id, { dictamenPsicologico, observaciones, conclusiones, evaluador, fortalezas, debilidades }) {
+        const fechaEvaluacion = new Date().toISOString().split("T")[0];
+        const actualizada = await db.actualizarPostulacion(id, {
             dictamenPsicologico,
             observaciones,
             conclusiones,
             estado: "Finalizado",
+            ...(evaluador ? { evaluadorAsignado: evaluador } : {}),
         });
+        if (!actualizada) return null;
+
+        // Sincronizar Candidato y SolicitudInforme para mantener consistencia entre colecciones
+        if (actualizada.candidatoId) {
+            await db.actualizarCandidato(actualizada.candidatoId, {
+                resultadoPsicologico: dictamenPsicologico,
+                fechaEvaluacion,
+                ...(conclusiones !== undefined ? { conclusiones } : {}),
+                ...(Array.isArray(fortalezas) ? { fortalezas } : {}),
+                ...(Array.isArray(debilidades) ? { debilidades } : {}),
+                estado: "Finalizado",
+            });
+            await db.sincronizarInformePorCandidato(actualizada.candidatoId, {
+                dictamen: dictamenPsicologico,
+                fechaEvaluacion,
+                ...(conclusiones !== undefined ? { conclusiones } : {}),
+                ...(Array.isArray(fortalezas) ? { fortalezas } : {}),
+                ...(Array.isArray(debilidades) ? { debilidades } : {}),
+                ...(evaluador ? { evaluador } : {}),
+                estado: "Emitido",
+            });
+        }
+        return actualizada;
     },
 
     async decidirContratacionPostulacion(id, decisionFinal) {
@@ -271,11 +311,12 @@ export const dataStore = {
     },
 
     // ==================== DASHBOARD / KPIS ====================
-    async obtenerKPIs() {
-        const [todos, puestos, postulaciones] = await Promise.all([
-            db.obtenerTodos(),
-            db.obtenerPuestos(),
-            db.obtenerPostulaciones(),
+    async obtenerKPIs({ areaId } = {}) {
+        const [todos, puestos, postulaciones, informes] = await Promise.all([
+            areaId ? this.obtenerCandidatos({ areaId }) : db.obtenerTodos(),
+            db.obtenerPuestos(areaId ? { areaId } : {}),
+            db.obtenerPostulaciones(areaId ? { areaId } : {}),
+            db.obtenerSolicitudesInforme(areaId ? { areaId } : {}),
         ]);
 
         const total = todos.length;
@@ -287,16 +328,69 @@ export const dataStore = {
             (c) => c.estado === "Finalizado" || c.estado === "Finalizada"
         ).length;
 
+        const entrevistasAgendadas = postulaciones.filter((p) => Boolean(p.fechaEntrevista)).length;
+
+        // Carga de trabajo y atrasos por evaluador (EFT-E10)
+        const ahora = Date.now();
+        const cargaPorEvaluadorMap = {};
+        for (const p of postulaciones) {
+            const evalNombre = p.evaluadorAsignado || p.evaluador || "Sin Asignar";
+            if (!cargaPorEvaluadorMap[evalNombre]) {
+                cargaPorEvaluadorMap[evalNombre] = {
+                    evaluador: evalNombre,
+                    total: 0,
+                    pendientes: 0,
+                    enProceso: 0,
+                    finalizadas: 0,
+                    entrevistasAgendadas: 0,
+                    atrasados: 0,
+                };
+            }
+            const item = cargaPorEvaluadorMap[evalNombre];
+            item.total += 1;
+            if (p.fechaEntrevista) item.entrevistasAgendadas += 1;
+            const est = (p.estado || "").toLowerCase();
+            if (est.includes("finaliz")) {
+                item.finalizadas += 1;
+            } else if (est.includes("proceso") || est.includes("entrevista")) {
+                item.enProceso += 1;
+            } else {
+                item.pendientes += 1;
+            }
+            // Considerar atrasado si lleva más de 7 días sin finalizar
+            const fechaBase = p.fechaPostulacion ? new Date(p.fechaPostulacion).getTime() : NaN;
+            if (!est.includes("finaliz") && !Number.isNaN(fechaBase) && ahora - fechaBase > 7 * 86400000) {
+                item.atrasados += 1;
+            }
+        }
+
+        const casosAtrasados = Object.values(cargaPorEvaluadorMap).reduce((acc, e) => acc + e.atrasados, 0);
+
         return {
             totalCandidatos: total,
             pendientes,
             enProceso,
             finalizadas,
+            entrevistasAgendadas,
             totalPuestosAbiertos: puestos.filter((p) => p.estado === "Abierto").length,
             totalPostulaciones: postulaciones.length,
-            postulacionesEnProceso: postulaciones.filter((p) => p.estado === "En proceso" || p.estado === "Entrevista agendada").length,
+            postulacionesEnProceso: postulaciones.filter(
+                (p) => p.estado === "En proceso" || p.estado === "Entrevista agendada"
+            ).length,
             contratados: postulaciones.filter((p) => p.decisionFinal === "Contratado").length,
+            informesTotales: informes.length,
+            casosAtrasados,
+            cargaPorEvaluador: Object.values(cargaPorEvaluadorMap),
         };
+    },
+
+    // ==================== NOTIFICACIONES DE CORREO (Resend · EFT-E08) ====================
+    async registrarNotificacionCorreo(datos) {
+        return db.registrarNotificacionCorreo(datos);
+    },
+
+    async obtenerNotificacionesCorreo(filtros) {
+        return db.obtenerNotificacionesCorreo(filtros);
     },
 
     // ==================== CATÁLOGOS BASE ====================

@@ -470,7 +470,7 @@ function PortalAuthPostulante({ onAutenticado, onVolver }) {
                                                             setRegistro((prev) => ({
                                                                 ...prev,
                                                                 rutCuerpo: cuerpo,
-                                                                rutDv: prev.rutDv || dvSugerido,
+                                                                rutDv: dvSugerido,
                                                             }));
                                                         }
                                                     }

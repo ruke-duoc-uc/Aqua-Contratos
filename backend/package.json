@@ -6,8 +6,9 @@
   "type": "module",
   "scripts": {
     "start": "node src/index.js",
-    "dev": "nodemon src/index.js",
-    "test": "node --test src/test/*.js"
+    "dev": "nodemon --ignore src/data/*.json --ignore uploads/ src/index.js",
+    "test": "node --test src/test/*.js",
+    "test:coverage": "node --test --experimental-test-coverage src/test/*.js"
   },
   "keywords": [
     "aquachile",

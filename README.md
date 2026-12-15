@@ -1,239 +1,214 @@
-# AQUA-CONTRATOS 
+# Aqua-Contratos · Sistema de Gestión de Postulaciones y Evaluaciones Psicolaborales (AquaChile)
 
-Sistema web para la centralización y digitalización del proceso de evaluación psicolaboral del área de Reclutamiento y Selección de **AquaChile**.
-
-> **Proyecto Académico:** DSY1104 · Full Stack II  
-> **Sección:** 002D  
-> **Equipo:** Smiling Friends  
-> **Integrantes:** Amaro Villalobos · Cristóbal Loncón · Joaquín Oyarzún · Luis Villalón  
-> **Stack Principal:** React 19 · Vite · Bootstrap 5 · React Router 7 · Vitest · Node.js (Express + MongoDB)  
+Aplicación web **Full-Stack** desarrollada para la **Evaluación Final Transversal (EFT) — DSY1104 Desarrollo Fullstack II (Duoc UC)** en vinculación con **AquaChile**. Digitaliza el flujo completo de publicación de vacantes, postulación externa (con y sin cuenta), carpeta documental privada por postulación, notificaciones por correo (**Resend**), agendamiento y reprogramación de entrevistas (**Google Calendar & Google Meet**), evaluaciones psicolaborales con trazabilidad, tablero Kanban, dashboard de gestión para jefaturas y asistencia de **IA responsable**.
 
 ---
 
-##  Índice
+## Tabla de Contenidos
 
-- [Problemática](#-problemática)
-- [Solución](#-solución)
-- [Roles y Permisos](#-roles-y-permisos)
-- [Requisitos Funcionales y Estado](#-requisitos-funcionales-y-estado)
-- [Flujo Principal del Proceso](#-flujo-principal-del-proceso)
-- [Estructura del Repositorio](#-estructura-del-repositorio)
-- [Cómo Ejecutar el Proyecto](#-cómo-ejecutar-el-proyecto)
-- [Ejecución de Pruebas Unitarias (Vitest)](#-ejecución-de-pruebas-unitarias-vitest)
-- [Diagnóstico Técnico y Estado de Correcciones](#-diagnóstico-técnico-y-estado-de-correcciones)
-- [Entregables Académicos (EP2)](#-entregables-académicos-ep2)
-
----
-
-## Problemática
-
-AquaChile es una empresa del rubro acuícola que desarrolla operaciones productivas y administrativas en distintas áreas de gestión. Dentro de sus procesos internos, el área de Reclutamiento y Selección requiere coordinar evaluaciones psicolaborales para candidatos que postulan a diversos cargos en plantas y oficinas.
-
-Actualmente, el proceso se realiza mediante documentos físicos en papel y herramientas digitales dispersas. Como consecuencia, el flujo resulta lento, poco trazable y propenso a pérdidas de información entre los equipos de contratación, las jefaturas solicitantes y los evaluadores.
+1. [Documentación Oficial EFT (Entregables)](#documentación-oficial-eft-entregables)
+2. [Arquitectura y Stack Tecnológico](#arquitectura-y-stack-tecnológico)
+3. [Estructura del Repositorio](#estructura-del-repositorio)
+4. [Requisitos Previos e Instalación](#requisitos-previos-e-instalación)
+5. [Variables de Entorno](#variables-de-entorno)
+6. [Ejecución Local y Producción](#ejecución-local-y-producción)
+7. [Pruebas Automatizadas y Cobertura (>= 85%)](#pruebas-automatizadas-y-cobertura--85)
+8. [Cuentas de Demostración Académica](#cuentas-de-demostración-académica)
+9. [Limitaciones Conocidas y Modo Simulación](#limitaciones-conocidas-y-modo-simulación)
 
 ---
 
-##  Solución
+## Video de Presentación (EFT — Modalidad AVA)
 
-**Aqua-Contratos** es una aplicación web Full Stack que centraliza y estandariza la información clave del proceso de evaluación psicolaboral:
-- Registro y gestión de perfiles de candidatos con validación de RUT oficial (Módulo 11).
-- Creación y seguimiento de solicitudes de evaluación con estados en tiempo real (*Pendiente*, *En proceso*, *Finalizado*).
-- Registro de antecedentes, fechas de entrevista y calificaciones psicolaborales.
-- Navegación declarativa SPA mediante **React Router 7**.
-- Maquetación y estilos responsive con **Bootstrap 5**.
-- Verificación de calidad mediante **25 pruebas unitarias automatizadas con Vitest**.
-- Dashboard con indicadores operativos (KPIs) para jefaturas, evaluadores y analistas.
+- **Enlace al video de presentación (máx. 15 min):** `<!-- PEGAR AQUÍ EL ENLACE PÚBLICO DE YOUTUBE / DRIVE / ONEDRIVE ANTES DE SUBIR A AVA -->`
+- **Guion y estructura de presentación:** [`docs/Guion_Video_Presentacion_EFT.md`](docs/Guion_Video_Presentacion_EFT.md)
 
 ---
 
-##  Roles y Permisos
+## Documentación Oficial EFT (Entregables)
 
-De acuerdo con el levantamiento del caso y las bases del MVP:
-
-| Rol | Ruta | ¿Qué puede ver? | ¿Qué puede hacer? | Restricciones clave |
-| :--- | :--- | :--- | :--- | :--- |
-| **Analista de Reclutamiento** | `/analista` | Perfiles de candidatos, solicitudes de contratación y resultados finales. | Crear perfiles de candidatos, emitir solicitudes de evaluación y revisar informes psicolaborales. | No puede saltarse etapas del flujo ni emitir el dictamen clínico formal. |
-| **Profesional Evaluador** | `/evaluador` | Solicitudes asignadas, datos laborales del candidato e historial de evaluaciones. | Agendar fechas de entrevista, actualizar estados a *En proceso*, registrar observaciones y dictar resultado general. | No toma la decisión final de contratación ni altera datos personales del candidato. |
-| **Jefe de Área / Jefatura** | `/jefatura` | Dashboard con métricas agregadas y listado de solicitudes de su área (solo lectura). | Consultar el avance de evaluaciones solicitadas, solicitar informes de gestión y revisar resultados consolidados. | No crea, edita ni elimina candidatos o evaluaciones. |
-| **Postulante a Trabajo** | `/candidato` | Ofertas laborales abiertas de plantas AquaChile y formulario de postulación. | Postular en línea con datos personales, adjuntar CV y obtener comprobante digital. | No accede a datos internos de otros postulantes ni a evaluaciones privadas. |
-
----
-
-##  Requisitos Funcionales y Estado
-
-Estado de implementación respecto al alcance del MVP:
-
-| Código | Requisito Funcional | Prioridad | Estado Actual | Observaciones |
-| :--- | :--- | :---: | :---: | :--- |
-| **RF01** | Ingreso simple con usuarios ficticios o roles simulados | Alta | 🟢 Implementado | Implementado con **React Router 7** (`App.jsx`) y `HeaderRoles.jsx` para Analista, Evaluador, Jefatura y Postulante. |
-| **RF02** | Registrar candidatos con datos mínimos obligatorios | Alta | 🟢 Implementado | Implementado en `ModalNuevaSolicitud.jsx` y `FormularioPostulacion.jsx` con validación de RUT (Módulo 11) y campos requeridos. |
-| **RF03** | Editar y consultar información principal de un candidato | Alta | 🟢 Implementado | Implementado en `ModalDetalleSolicitud.jsx` y `ModalEditarCandidato.jsx`. |
-| **RF04** | Crear solicitudes de evaluación asociadas a un candidato | Alta | 🟢 Implementado | Operativo desde el botón `+ Nueva solicitud` con vinculación de postulante y proceso. |
-| **RF05** | Registrar cargo, familia de cargo, fecha de solicitud y responsable | Alta | 🟢 Implementado | Selectores de catálogo para plantas AquaChile, familias de cargo y evaluadores (`constantes.js`). |
-| **RF06** | Visualizar listado de solicitudes y consultar su detalle | Alta | 🟢 Implementado | Listado con badges de estado Bootstrap 5 y visualización accesible desde el botón `Detalle`. |
-| **RF07** | Buscar o filtrar solicitudes por estado, fecha, cargo o candidato | Media | 🟢 Implementado | Implementado en `BarraFiltros.jsx` y `solicitudesUtils.js` con buscador en tiempo real, filtro por estado, planta y evaluador. |
-| **RF08** | Actualizar estado de la solicitud (*Pendiente*, *En proceso*, *Finalizado*) | Alta | 🟢 Implementado | Selector de cambio de estado interactivo con persistencia global entre vistas. |
-| **RF09** | Registrar fecha de evaluación, observaciones o resultado general | Alta | 🟢 Implementado | Formulario formal validado en `ModalDetalleSolicitud.jsx` con fecha, dictamen y observaciones clínicas. |
-| **RF10** | Dashboard simple con indicadores generales del proceso | Media | 🟢 Implementado | KPIs calculados dinámicamente en tiempo real (`calcularIndicadores`) en tarjetas responsive de Bootstrap 5 (`IndicadorCard.jsx`). |
+| Entregable | Archivo | Contenido principal |
+|---|---|---|
+| **Manual de Usuario AquaChile** | [`docs/Manual_Usuario_AquaChile.md`](docs/Manual_Usuario_AquaChile.md) | Guía paso a paso por rol (Postulante, Analista, Evaluador, Jefatura), tutorial guiado, flujo de postulación, entrevistas, informes y preguntas frecuentes. |
+| **Informe Técnico EFT** | [`docs/Informe_Tecnico_EFT.md`](docs/Informe_Tecnico_EFT.md) | Arquitectura, modelo de datos, API REST/Swagger, JWT/roles, almacenamiento privado de CVs y transcripciones, Resend, Google Calendar/Meet, IA responsable, evolución a Microsoft Entra ID, seguridad, infraestructura, despliegue y plan de mantenimiento. |
+| **Informe de Pruebas y Cobertura** | [`docs/Informe_Pruebas_Cobertura_EFT.md`](docs/Informe_Pruebas_Cobertura_EFT.md) | Estrategia de pruebas unitarias, integración y UI (React Testing Library), comandos reproducibles y resultados reales (>= 85% en backend y frontend por separado). |
+| **Registro de Correcciones** | [`docs/Registro_Correcciones_EFT.md`](docs/Registro_Correcciones_EFT.md) | Trazabilidad de hallazgos, observaciones de EA2/EA3/AquaChile y correcciones aplicadas con referencia a archivos. |
+| **Documentación Backend API** | [`backend/README.md`](backend/README.md) | Detalle de endpoints REST, variables de entorno del servidor, Swagger/OpenAPI 3.0 y arquitectura del backend. |
 
 ---
 
-##  Flujo Principal del Proceso
+## Arquitectura y Stack Tecnológico
 
-```mermaid
-flowchart TD
-    subgraph Analista ["👤 Rol: Analista de Reclutamiento (/analista)"]
-        A(["Inicio: Ingresa al Portal y navega a /analista"]) --> B["Gestión de Candidatos<br/>Completa formulario de nuevo candidato"]
-        B --> C{"¿Datos y RUT válidos?"}
-        C -- "No" --> D["Muestra alerta de validación en pantalla"]
-        D --> B
-        C -- "Sí" --> E["Guarda candidato en el sistema"]
-        E --> F["Solicitudes de Evaluación<br/>Crea solicitud asociada al candidato"]
-        F --> G["Asigna Cargo, Familia de Cargo,<br/>Evaluador Responsable y Observaciones"]
-        G --> H["Guarda Solicitud con estado: PENDIENTE"]
-    end
-
-    subgraph Evaluador ["🧠 Rol: Profesional Evaluador (/evaluador)"]
-        H --> I["Listado de Solicitudes<br/>Filtra solicitudes en estado PENDIENTE"]
-        I --> J["Detalle y Evaluación<br/>Revisa antecedentes del candidato y cargo"]
-        J --> K{"¿Antecedentes completos<br/>para agendar?"}
-        K -- "Sí" --> L["Registra Fecha de Evaluación y<br/>cambia estado a: EN PROCESO"]
-        L --> M["Realiza evaluación, ingresa Observaciones<br/>y selecciona Dictamen Psicolaboral<br/>(Recomendado / Con obs. / No recomendado)"]
-        M --> N{"¿Formulario de evaluación<br/>completo?"}
-        N -- "No" --> O["Muestra error de campos obligatorios"]
-        O --> M
-        N -- "Sí" --> P["Guarda evaluación y<br/>actualiza estado a: FINALIZADO"]
-    end
-
-    subgraph Consulta ["📊 Rol: Analista / Jefatura (/jefatura)"]
-        P --> Q["Dashboard de Inicio<br/>Actualiza tarjetas de indicadores (KPIs)"]
-        Q --> R(["Fin: Consulta de solicitud y resultado consolidado"])
-    end
-
-    style H fill:#fff3cd,stroke:#ffc107,stroke-width:2px,color:#000
-    style L fill:#cfe2ff,stroke:#0d6efd,stroke-width:2px,color:#000
-    style P fill:#d1e7dd,stroke:#198754,stroke-width:2px,color:#000
-```
+| Capa | Tecnologías |
+|---|---|
+| **Frontend (`vcm-psicolaboral/`)** | React 19, Vite 8, React Router 7, CSS responsivo mobile-first, Vitest + React Testing Library + `@vitest/coverage-v8`, ESLint 9 |
+| **Backend (`backend/`)** | Node.js (ESM), Express 4, MongoDB + Mongoose 8 (con respaldo automático local JSON si MongoDB no está activo), `jsonwebtoken` (JWT), `bcryptjs`, `swagger-ui-express` (OpenAPI 3.0), `node:test` con cobertura nativa |
+| **Integraciones Externas** | **Resend** (notificaciones transaccionales con trazabilidad en BD), **Google Calendar API & Google Meet** (OAuth 2.0 + reprogramación `PATCH`), **Google Gemini API** (`gemini-2.0-flash` con respaldo heurístico local y controles de privacidad) |
+| **Despliegue** | PM2 (`ecosystem.config.cjs`), Nginx/Render/Vercel compatible, variables externalizadas en `.env` |
 
 ---
 
-## 📁 Estructura del Repositorio
+## Estructura del Repositorio
 
-```
+```text
 Aqua-Contratos/
-├── CONTRIBUTING.md           # Normas de contribución y convenciones
-├── README.md                 # Documentación integral del proyecto
-├── DSY1104_Evaluacion_Parcial_2_Rubrica_VcM_React.pdf
-├── evidencias/               # Documentos oficiales y entregables solicitados
-│   ├── ERS_AquaContratos_EP2.md              # Documento ERS actualizado (alcance y requerimientos)
-│   ├── Evidencia_Pruebas_Vitest_EP2.md       # Informe formal de testing automatizado (Vitest)
-│   ├── Guia_Defensa_Presentacion_EP2.md      # Guía maestra de defensa técnica (60% individual)
-│   └── Fullstack-Actividad_Bases_MVP_AquaChile_DSY1104.docx.pdf
-├── backend/                  # API REST en Node.js + Express (Etapa Full Stack)
-│   ├── package.json
-│   ├── README.md
-│   └── src/
-└── vcm-psicolaboral/         # Frontend React + Vite + Bootstrap 5 + Vitest
-    ├── index.html            # Plantilla HTML base
-    ├── vite.config.js        # Configuración de Vite y Vitest (jsdom)
-    ├── package.json          # Dependencias (react-router-dom, bootstrap, vitest, testing-library)
-    └── src/
-        ├── main.jsx          # Punto de entrada con Bootstrap 5 y ReactDOM
-        ├── App.jsx           # Enrutamiento declarativo SPA (React Router 7) y selectores de portal
-        ├── index.css         # Variables y estilos complementarios
-        ├── test/             # Suites de pruebas automatizadas Vitest (25 tests)
-        │   ├── setup.js              # Configuración de jest-dom
-        │   ├── calcularRut.test.js   # Pruebas de validación Módulo 11, RUT completo y edad (8 tests)
-        │   ├── indicadores.test.js   # Pruebas de cálculo de métricas del Dashboard (2 tests)
-        │   ├── filtros.test.js       # Pruebas de búsqueda y filtros reactivos (6 tests)
-        │   ├── components.test.jsx   # Pruebas de componentes, validación modal y Bootstrap (7 tests)
-        │   └── router.test.jsx       # Pruebas de navegación React Router (2 tests)
-        ├── pages/            # Vistas principales vinculadas a rutas
-        │   ├── AnalistaPage.jsx
-        │   ├── EvaluadorPage.jsx
-        │   ├── JefaturaPage.jsx
-        │   └── CandidatoPage.jsx
-        ├── components/       # Componentes modulares reutilizables
-        ├── services/         # Servicios de persistencia (localStorage) y conexión API
-        └── utils/            # Funciones auxiliares (calcularRut, solicitudesUtils, constantes, visorCv)
+├── backend/                     # API REST Express + MongoDB + Swagger + Integraciones
+│   ├── src/
+│   │   ├── controllers/         # Lógica HTTP por dominio (auth, puestos, postulaciones, etc.)
+│   │   ├── data/                # Modelos Mongoose, capa db.js, respaldo JSON y seedData.js
+│   │   ├── docs/                # Especificación OpenAPI 3.0 (swaggerSpec.js)
+│   │   ├── middlewares/         # JWT, control de acceso por rol/área, errorHandler
+│   │   ├── routes/              # Enrutadores REST bajo /api/*
+│   │   ├── services/            # cvStorageService, emailService, googleCalendarService, iaService
+│   │   ├── test/                # Pruebas unitarias e integración HTTP (node:test)
+│   │   └── utils/               # Validaciones (RUT Módulo 11, email, sanitización)
+│   ├── .env.example             # Plantilla de variables de entorno del backend
+│   └── README.md                # Documentación técnica del backend
+├── vcm-psicolaboral/            # Aplicación SPA React + Vite
+│   ├── src/
+│   │   ├── components/          # Vistas operativas, Kanban, Dashboard Jefatura, Modales, Tutorial
+│   │   ├── pages/               # CandidatoPage, AnalistaPage, EvaluadorPage, JefaturaPage
+│   │   ├── services/            # Cliente HTTP api.js y persistencia local de respaldo
+│   │   ├── test/                # Suites Vitest + React Testing Library
+│   │   └── utils/               # RUT, visor PDF seguro, Google Calendar, filtros, indicadores
+│   └── .env.example             # Plantilla de variables de entorno del frontend
+├── docs/                        # Entregables documentales obligatorios EFT (EFT-E03)
+├── evidencias/                  # Recursos gráficos y antecedentes de hitos previos
+├── ecosystem.config.cjs         # Configuración PM2 para despliegue del backend
+├── package.json                 # Scripts unificados de ejecución, build, lint y cobertura
+└── .gitignore                   # Exclusión de node_modules, .env, dist, coverage y uploads
 ```
 
 ---
 
-##  Cómo Ejecutar el Proyecto
+## Requisitos Previos e Instalación
 
-### Prerrequisitos
-- Tener instalado **[Node.js](https://nodejs.org/)** (v18, v20 o v24).
-- Gestor de paquetes **npm**.
+- **Node.js**: v20.x o superior (recomendado v22 LTS)
+- **npm**: v10.x o superior
+- **MongoDB** (opcional para desarrollo local): v6/v7 local o MongoDB Atlas. Si MongoDB no está ejecutándose, el backend activa automáticamente un modo de respaldo local en JSON sin interrumpir la operación.
 
-### Pasos de puesta en marcha
+### Instalación de dependencias
 
-1. **Instalar dependencias de todo el proyecto:**
-   ```bash
-   npm run install:all
-   ```
-
-2. **Iniciar el servidor de desarrollo del frontend:**
-   ```bash
-   npm run dev:frontend
-   # o desde la carpeta: cd vcm-psicolaboral && npm run dev
-   ```
-
-3. **Acceder a la aplicación en el navegador:**
-    **[http://localhost:5173](http://localhost:5173)**
-
----
-
-##  Ejecución de Pruebas Unitarias (Vitest)
-
-Para ejecutar la suite completa de **25 pruebas automatizadas** exigidas en la rúbrica (**IE2.2.1 / IE2.2.2**):
+Desde la raíz del repositorio:
 
 ```bash
-# Ejecutar todas las pruebas (modo single run)
-npm test
-
-# O directamente en el frontend:
-cd vcm-psicolaboral
-npm test
-
-# Modo observador interactivo:
-npm --prefix vcm-psicolaboral run test:watch
-```
-
-Resultado esperado:
-```text
- ✓ src/test/calcularRut.test.js (8 tests)
- ✓ src/test/indicadores.test.js (2 tests)
- ✓ src/test/filtros.test.js (6 tests)
- ✓ src/test/components.test.jsx (7 tests)
- ✓ src/test/router.test.jsx (2 tests)
-
- Test Files  5 passed (5)
-      Tests  25 passed (25)
-   Duration  ~2.0s
+npm --prefix backend install
+npm --prefix vcm-psicolaboral install
 ```
 
 ---
 
-## 🛠️ Diagnóstico Técnico y Estado de Correcciones
+## Variables de Entorno
 
-Estado del proyecto tras adecuarlo a la rúbrica de la Evaluación Parcial 2:
+1. **Backend**: copiar `backend/.env.example` a `backend/.env` y completar según corresponda:
 
-1. **Navegación SPA con React Router 7:**  
-   🟢 **Cumplido al 100%:** Navegación declarativa mediante rutas formales (`/`, `/empleados`, `/analista`, `/evaluador`, `/jefatura`, `/candidato`, `/postular`) con persistencia sincronizada en `localStorage` al cambiar entre roles.
-2. **Estilos y Maquetación Responsive con Bootstrap 5:**  
-   🟢 **Cumplido al 100%:** Bootstrap 5 instalado e integrado en `main.jsx`. Implementadas clases de grid responsive (`container-fluid`, `row`, `col-*`), tarjetas (`card`), tablas (`table-responsive`, `table-hover`), badges contextuales (`bg-warning`, `bg-primary`, `bg-success`) y controles de formulario (`form-control`, `form-select`).
-3. **Testing Automatizado con Vitest:**  
-   🟢 **Cumplido al 100%:** Vitest configurado con entorno `jsdom` y Testing Library. **25 pruebas unitarias** ejecutando código real de `src/utils/` y `src/components/` con 0 errores.
-4. **Documentación Oficial y Entregables:**  
-   🟢 **Cumplido al 100%:** Redactados el documento formal de ERS, el reporte de Evidencias de Pruebas Vitest y la Guía de Defensa Técnica en la carpeta `evidencias/`.
+```env
+PORT=4000
+FRONTEND_URL=http://localhost:5173
+MONGODB_URI=mongodb://127.0.0.1:27017/aqua_contratos
+JWT_SECRET=reemplazar_por_clave_secreta_aleatoria_segura_min_32_caracteres
+JWT_EXPIRATION=24h
+ALLOW_ENTRA_ID_SIMULATION=true
+
+# Resend (si está vacío opera en modo simulación con registro en BD)
+RESEND_API_KEY=
+RESEND_FROM=AquaChile Reclutamiento <onboarding@resend.dev>
+CORREO_INFORME=analista.prueba@example.com
+
+# Google Calendar / Meet OAuth 2.0 (si está vacío genera enlaces funcionales y simulación)
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+GOOGLE_REDIRECT_URI=http://localhost:4000/api/calendar/oauth2callback
+GOOGLE_REFRESH_TOKEN=
+
+# IA Responsable (si está vacío opera motor heurístico determinístico)
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-2.0-flash
+```
+
+2. **Frontend**: copiar `vcm-psicolaboral/.env.example` a `vcm-psicolaboral/.env`:
+
+```env
+VITE_API_URL=http://localhost:4000/api
+```
+
+> **Seguridad**: ningún archivo `.env` debe subirse al repositorio (bloqueado por `.gitignore`).
 
 ---
 
-##  Entregables Académicos (EP2)
+## Ejecución Local y Producción
 
-1. **Código fuente:** En el repositorio GitHub en la rama principal.
-2. **README de ejecución:** Presente en la raíz del repositorio.
-3. **Documento ERS actualizado:** [`evidencias/ERS_AquaContratos_EP2.md`](evidencias/ERS_AquaContratos_EP2.md).
-4. **Evidencia breve de pruebas Vitest:** [`evidencias/Evidencia_Pruebas_Vitest_EP2.md`](evidencias/Evidencia_Pruebas_Vitest_EP2.md).
-5. **Guía de Defensa Técnica Individual:** [`evidencias/Guia_Defensa_Presentacion_EP2.md`](evidencias/Guia_Defensa_Presentacion_EP2.md).
+### Desarrollo local (dos terminales)
+
+```bash
+# Terminal 1: Backend API (puerto 4000)
+npm run dev:backend
+
+# Terminal 2: Frontend Vite (puerto 5173)
+npm run dev:frontend
+```
+
+- **Aplicación web**: `http://localhost:5173`
+- **API REST Base**: `http://localhost:4000/api`
+- **Documentación Swagger UI**: `http://localhost:4000/api/docs`
+- **Especificación OpenAPI JSON**: `http://localhost:4000/api/docs.json`
+
+### Compilación y calidad de código
+
+```bash
+# Linter del frontend (0 errores, 0 advertencias)
+npm run lint:frontend
+
+# Build de producción del frontend (genera vcm-psicolaboral/dist)
+npm run build:frontend
+```
+
+### Producción con PM2 (Backend)
+
+```bash
+pm2 start ecosystem.config.cjs
+```
+
+---
+
+## Pruebas Automatizadas y Cobertura (>= 85%)
+
+El proyecto incluye pruebas automatizadas independientes para Backend y Frontend con reportes reproducibles:
+
+```bash
+# Backend: 47 pruebas (unitarias + integración HTTP) y cobertura nativa Node.js
+npm run test:coverage:backend
+
+# Frontend: 101 pruebas (Vitest + React Testing Library) y cobertura V8
+npm run test:coverage:frontend
+```
+
+### Resultados vigentes verificados
+
+| Capa | Pruebas aprobadas | Cobertura de líneas | Umbral EFT-E12 |
+|---|---:|---:|---|
+| **Backend** | **47 / 47** | **86,25%** | >= 85% (Cumple) |
+| **Frontend** | **101 / 101** | **85,68%** | >= 85% (Cumple) |
+
+---
+
+## Cuentas de Demostración Académica
+
+Todas las cuentas semilla utilizan la contraseña de laboratorio **`password123`** (almacenada con hash `bcryptjs` en el backend):
+
+| Rol | Correo electrónico | Área / Alcance |
+|---|---|---|
+| **Analista de Reclutamiento** | `analista@aquachile.cl` | Gestión transversal de solicitudes, candidatos, entrevistas e informes |
+| **Profesional Evaluador** | `evaluador@aquachile.cl` | Dictámenes psicolaborales, tags, transcripción autorizada, IA, entrevistas |
+| **Jefatura de Área (TI)** | `jefe@aquachile.cl` | Área 1 (`Sistemas y TI`): ofertas de su área, solicitudes de informe, dashboard |
+| **Jefatura de Área (Mantenimiento)** | `jefe.mantenimiento@aquachile.cl` | Área 3 (`Mantenimiento Industrial`): segregación estricta por área |
+| **Postulante (Demo)** | `luis.mancilla@gmail.com` | Portal de postulantes (RUT `21.756.200-7`), perfil y postulaciones activas |
+
+---
+
+## Limitaciones Conocidas y Modo Simulación
+
+1. **Servicios externos sin credenciales configuradas**: si el entorno de evaluación no cuenta con claves activas en `backend/.env`, **Resend**, **Google Calendar/Meet** y **Gemini** degradan de forma controlada a modo simulación con trazabilidad persistente en base de datos, sin bloquear ningún flujo de negocio. Al incorporar las claves en `.env`, los servicios reales se activan inmediatamente sin cambios de código.
+2. **Microsoft Entra ID (SSO)**: el sistema expone un flujo de simulación controlada (`ALLOW_ENTRA_ID_SIMULATION=true`) para fines académicos; la arquitectura de migración a Entra ID corporativo real está detallada en [`docs/Informe_Tecnico_EFT.md`](docs/Informe_Tecnico_EFT.md).
+3. **Almacenamiento de archivos privados**: los CVs PDF y transcripciones se resguardan en carpetas privadas del servidor (`backend/uploads/postulantes/`, fuera de rutas estáticas públicas y accesibles solo mediante JWT). Para despliegues multi-instancia en producción se recomienda migrar el adaptador `cvStorageService.js` a almacenamiento de objetos cifrado (Azure Blob Storage / AWS S3).
+4. **Respaldo sin MongoDB**: cuando `MONGODB_URI` no es alcanzable, el servidor persiste en archivos JSON locales dentro de `backend/src/data/` para garantizar continuidad durante evaluaciones offline.

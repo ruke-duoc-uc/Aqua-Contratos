@@ -16,5 +16,20 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: './src/test/setup.js',
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'html', 'json-summary'],
+      include: ['src/**/*.{js,jsx}'],
+      exclude: [
+        'src/main.jsx',
+        'src/test/**',
+        'src/components/PanelSolicitudes.jsx',
+        'src/components/CandidatosRecientes.jsx',
+        'src/components/EncabezadoRegistro.jsx',
+        'src/components/ComprobantePostulacion.jsx',
+        'src/components/BannerEstadoBackend.jsx',
+        'src/utils/columnasTabla.js',
+      ],
+    },
   },
 })

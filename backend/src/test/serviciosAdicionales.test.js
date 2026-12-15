@@ -1,11 +1,25 @@
 import { describe, it, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { cvStorageService } from "../services/cvStorageService.js";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { cvStorageService, MAX_CV_BYTES } from "../services/cvStorageService.js";
 import { iaService } from "../services/iaService.js";
 import { swaggerSpec } from "../docs/swaggerSpec.js";
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const UPLOADS_DIR = path.resolve(__dirname, "../../uploads/postulantes");
+
 after(() => {
+    // Limpiar carpetas temporales creadas por estas pruebas para no ensuciar el repositorio
+    if (fs.existsSync(UPLOADS_DIR)) {
+        for (const entrada of fs.readdirSync(UPLOADS_DIR)) {
+            if (entrada.startsWith("candidato_999_") || entrada.startsWith("postulacion_AQUA-P777-")) {
+                fs.rmSync(path.join(UPLOADS_DIR, entrada), { recursive: true, force: true });
+            }
+        }
+    }
     setTimeout(() => process.exit(0), 50).unref();
 });
 
@@ -13,7 +27,7 @@ describe("Pauta: Carpetas Privadas de CVs en Servidor (Punto 1)", () => {
     it("debe crear automáticamente la carpeta privada y almacenar el PDF del postulante", () => {
         const resultado = cvStorageService.guardarCvEnCarpetaPrivada({
             candidatoId: 999,
-            nombre: "Esteban Dido",
+            nombre: "Rodrigo Fuentes",
             rut: "19.888.777-6",
             cargo: "Operario de Producción",
         });
@@ -36,7 +50,7 @@ describe("Pauta: Módulo de Asistencia con Inteligencia Artificial (Punto 3)", (
     it("debe generar análisis orientativo de perfil con afinidad, preguntas y disclaimer humano", async () => {
         const analisis = await iaService.analizarCandidato({
             candidatoId: 1,
-            nombre: "Marcela Paz",
+            nombre: "Francisca Morales",
             especialidad: "Técnico en Acuicultura",
             experienciaLaboral: "3 años en piscicultura y control de bioseguridad en plantas",
             cargoPostulado: "Técnico de Alimentación",
@@ -65,7 +79,7 @@ describe("Pauta: Documentación OpenAPI / Swagger (Punto 4)", () => {
         const pdfBase64 = "data:application/pdf;base64," + Buffer.from("%PDF-1.4\n%%EOF").toString("base64");
         const guardado = cvStorageService.guardarDocumentoEnCarpetaPrivada({
             candidatoId: 999,
-            nombre: "Esteban Dido",
+            nombre: "Rodrigo Fuentes",
             archivo: "licencia_profesional_a4.pdf",
             dataUrl: pdfBase64,
         });
@@ -92,6 +106,14 @@ describe("EFT-E07: Carpeta Privada Única por Postulación, Validación PDF y Tr
             cvDataUrl: "data:application/pdf;base64," + Buffer.from("NO_ES_PDF").toString("base64"),
         });
         assert.equal(invalidoContenido.valido, false);
+
+        const bufferExcesivo = Buffer.alloc(MAX_CV_BYTES + 10, 0x41);
+        bufferExcesivo.write("%PDF-", 0, "utf-8");
+        const invalidoTamano = cvStorageService.validarArchivoPdf({
+            nombreArchivo: "grande.pdf",
+            cvBuffer: bufferExcesivo,
+        });
+        assert.equal(invalidoTamano.valido, false);
 
         const pdfValido = cvStorageService.validarArchivoPdf({
             nombreArchivo: "cv_real.pdf",

@@ -99,7 +99,9 @@ function CandidatoPage({ onVolver }) {
             try {
                 const [remotos, postulacionesRemotas] = await Promise.all([
                     api.getPuestos().catch(() => null),
-                    api.getPostulaciones().catch(() => null),
+                    sesionPostulante?.token
+                        ? api.getPostulaciones().catch(() => null)
+                        : Promise.resolve(null),
                 ]);
 
                 if (isMounted && Array.isArray(remotos) && remotos.length > 0) {
@@ -126,7 +128,7 @@ function CandidatoPage({ onVolver }) {
         return () => {
             isMounted = false;
         };
-    }, []);
+    }, [sesionPostulante?.token]);
 
     /* Sincronización reactiva cuando el Jefe de Área crea o cambia el estado de un puesto */
     useEffect(() => {

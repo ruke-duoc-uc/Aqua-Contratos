@@ -2,7 +2,7 @@
  * Controlador de Puestos de Trabajo (Ofertas Laborales creadas por Jefatura)
  */
 import { dataStore } from "../data/dataStore.js";
-import { esEmpleadoAutorizado } from "../middlewares/authMiddleware.js";
+import { esEmpleadoAutorizado, puedeAccederArea } from "../middlewares/authMiddleware.js";
 
 export const ESTADOS_PUESTO_VALIDOS = ["Borrador", "Abierto", "Pausado", "Cerrado"];
 
@@ -70,6 +70,13 @@ export const puestosController = {
                 return res.status(200).json({
                     ok: true,
                     datos: puesto,
+                });
+            }
+
+            if (!puedeAccederArea(req.usuario, puesto.area_id)) {
+                return res.status(403).json({
+                    ok: false,
+                    mensaje: "Acceso denegado: Esta oferta laboral pertenece a otra área operativa.",
                 });
             }
 
@@ -149,8 +156,13 @@ export const puestosController = {
                 });
             }
 
+            const areaFinal =
+                req.usuario?.rol === "jefatura" && req.usuario?.area_id
+                    ? Number(req.usuario.area_id)
+                    : area_id;
+
             const nuevo = await dataStore.crearPuesto({
-                area_id,
+                area_id: areaFinal,
                 titulo,
                 planta,
                 familiaCargo,
@@ -165,7 +177,7 @@ export const puestosController = {
                 estado: estadoFinal,
                 fechaPublicacion,
                 fechaCierre,
-                creadoPor: creadoPor || "Jefe de Área",
+                creadoPor: creadoPor || req.usuario?.nombre || "Jefe de Área",
             });
 
             return res.status(201).json({
@@ -188,6 +200,20 @@ export const puestosController = {
     async actualizar(req, res) {
         try {
             const { id } = req.params;
+            const existente = await dataStore.obtenerPuestoPorId(id);
+            if (!existente) {
+                return res.status(404).json({
+                    ok: false,
+                    mensaje: `Puesto de trabajo con ID ${id} no encontrado.`,
+                });
+            }
+            if (!puedeAccederArea(req.usuario, existente.area_id)) {
+                return res.status(403).json({
+                    ok: false,
+                    mensaje: "Acceso denegado: No puedes editar ofertas de otra área operativa.",
+                });
+            }
+
             if (req.body?.estado !== undefined) {
                 const estadoValido = ESTADOS_PUESTO_VALIDOS.find(
                     (e) => e.toLowerCase() === String(req.body.estado).trim().toLowerCase()
@@ -201,7 +227,12 @@ export const puestosController = {
                 req.body.estado = estadoValido;
             }
 
-            const actualizado = await dataStore.actualizarPuesto(id, req.body);
+            const payload = { ...req.body };
+            if (req.usuario?.rol === "jefatura" && req.usuario?.area_id) {
+                payload.area_id = Number(req.usuario.area_id);
+            }
+
+            const actualizado = await dataStore.actualizarPuesto(id, payload);
 
             if (!actualizado) {
                 return res.status(404).json({
@@ -231,6 +262,20 @@ export const puestosController = {
         try {
             const { id } = req.params;
             const { estado, motivoCierre } = req.body;
+
+            const existente = await dataStore.obtenerPuestoPorId(id);
+            if (!existente) {
+                return res.status(404).json({
+                    ok: false,
+                    mensaje: `Puesto de trabajo con ID ${id} no encontrado.`,
+                });
+            }
+            if (!puedeAccederArea(req.usuario, existente.area_id)) {
+                return res.status(403).json({
+                    ok: false,
+                    mensaje: "Acceso denegado: No puedes cambiar el estado de ofertas de otra área.",
+                });
+            }
 
             if (!estado) {
                 return res.status(400).json({
@@ -279,6 +324,20 @@ export const puestosController = {
     async eliminar(req, res) {
         try {
             const { id } = req.params;
+            const existente = await dataStore.obtenerPuestoPorId(id);
+            if (!existente) {
+                return res.status(404).json({
+                    ok: false,
+                    mensaje: `Puesto de trabajo con ID ${id} no encontrado.`,
+                });
+            }
+            if (!puedeAccederArea(req.usuario, existente.area_id)) {
+                return res.status(403).json({
+                    ok: false,
+                    mensaje: "Acceso denegado: No puedes eliminar ofertas de otra área operativa.",
+                });
+            }
+
             const eliminado = await dataStore.eliminarPuesto(id);
 
             if (!eliminado) {

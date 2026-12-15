@@ -6,6 +6,8 @@ import BandejaInformesView from "../components/BandejaInformesView";
 import PostulantesPorPuestoView from "../components/PostulantesPorPuestoView";
 import GestionCandidatosView from "../components/GestionCandidatosView";
 import AgendaEntrevistasView from "../components/AgendaEntrevistasView";
+import TableroKanbanView from "../components/TableroKanbanView";
+import { obtenerSesionEmpleado } from "../services/empleadosStorage";
 import { api } from "../services/api";
 import {
     cargarCandidatosGlobales,
@@ -268,8 +270,10 @@ function EvaluadorPage({ onVolver }) {
         });
 
         if (informeRelacionado) {
-            handleActualizarInformeEvaluador(informeRelacionado.id, {
-                evaluador: "Carolina Díaz (Evaluador)",
+            const nombreEvaluadorActual =
+                obtenerSesionEmpleado()?.usuario?.nombre || "Evaluador AquaChile";
+            await handleActualizarInformeEvaluador(informeRelacionado.id, {
+                evaluador: nombreEvaluadorActual,
                 fechaEvaluacion: evaluacionData.fechaEvaluacion,
                 dictamen: evaluacionData.resultadoPsicologico,
                 conclusiones: evaluacionData.conclusiones,
@@ -277,7 +281,7 @@ function EvaluadorPage({ onVolver }) {
                 debilidades: evaluacionData.debilidades || [],
                 historialItem: {
                     accion: "Evaluación formal registrada desde ficha de candidato",
-                    autor: "Carolina Díaz",
+                    autor: nombreEvaluadorActual,
                     rol: "evaluador",
                     detalle: `Dictamen: ${evaluacionData.resultadoPsicologico}.`,
                 },
@@ -395,6 +399,15 @@ function EvaluadorPage({ onVolver }) {
                         onVerDetalle={setSolicitudSeleccionada}
                     />
                 </>
+            )}
+
+            {tabActiva === "kanban" && (
+                <TableroKanbanView
+                    items={candidatos}
+                    soloLectura={false}
+                    onCambiarEstado={handleCambiarEstado}
+                    onVerDetalle={setSolicitudSeleccionada}
+                />
             )}
 
             {tabActiva === "entrevistas" && (

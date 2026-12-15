@@ -3,6 +3,7 @@ import BotonOrange from "./BotonOrange.jsx";
 import Icono from "./Icono.jsx";
 import { COMUNAS } from "../utils/constantes";
 import { abrirDocumentoPdf } from "../utils/visorCv";
+import { validarRutCompleto } from "../utils/calcularRut";
 
 const TIPOS_DOCUMENTO_PDF = [
     "Licencia Profesional",
@@ -118,8 +119,16 @@ function EditarPerfilPostulanteView({ candidato, onGuardar, onVolver }) {
         const errs = {};
         if (!form.nombres.trim()) errs.nombres = "El nombre es obligatorio.";
         if (!form.apellidos.trim()) errs.apellidos = "Los apellidos son obligatorios.";
-        if (!form.rut.trim()) errs.rut = "El RUT es obligatorio.";
-        if (!form.email.trim()) errs.email = "El correo electrónico es obligatorio.";
+        if (!form.rut.trim()) {
+            errs.rut = "El RUT es obligatorio.";
+        } else if (!validarRutCompleto(form.rut)) {
+            errs.rut = "El RUT ingresado no es válido (verifique el dígito verificador).";
+        }
+        if (!form.email.trim()) {
+            errs.email = "El correo electrónico es obligatorio.";
+        } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.email.trim())) {
+            errs.email = "Ingrese un correo electrónico con formato válido.";
+        }
         if (!form.direccion.trim()) errs.direccion = "La dirección de residencia es obligatoria para poder postular.";
         if (!form.comuna || !form.comuna.trim()) errs.comuna = "La comuna es obligatoria para poder postular.";
         if (!form.fecha_nacimiento || !form.fecha_nacimiento.trim()) {
@@ -394,7 +403,7 @@ function EditarPerfilPostulanteView({ candidato, onGuardar, onVolver }) {
                             <input
                                 id="perfil-cv-input"
                                 type="file"
-                                accept=".pdf,.doc,.docx,application/pdf"
+                                accept=".pdf,application/pdf"
                                 onChange={handleArchivoCv}
                                 style={{ display: "none" }}
                             />
