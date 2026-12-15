@@ -8,6 +8,8 @@
  */
 import { dataStore } from "../data/dataStore.js";
 import { cvStorageService } from "../services/cvStorageService.js";
+import { enviarCorreoEventoProceso } from "../services/emailService.js";
+import { puedeAccederArea } from "../middlewares/authMiddleware.js";
 
 export const informesController = {
     /**
@@ -117,6 +119,14 @@ export const informesController = {
                 informe.postulacionId ? dataStore.obtenerPostulacionPorId(informe.postulacionId) : null,
             ]);
 
+            const areaInforme = puesto?.area_id || postulacion?.area_id || null;
+            if (!puedeAccederArea(req.usuario, areaInforme)) {
+                return res.status(403).json({
+                    ok: false,
+                    mensaje: "Acceso denegado: Este informe pertenece a otra área operativa.",
+                });
+            }
+
             return res.status(200).json({
                 ok: true,
                 datos: {
@@ -190,6 +200,17 @@ export const informesController = {
                         await dataStore.actualizarPostulacion(informe.postulacionId, {
                             archivoInforme: guardado.archivoInforme,
                         });
+                    }
+                    if (dictamen && dictamen !== "Pendiente" && postulacion?.candidatoEmail) {
+                        enviarCorreoEventoProceso({
+                            evento: "cierre_proceso",
+                            email: postulacion.candidatoEmail,
+                            nombre: postulacion.candidatoNombre || informe.candidatoNombre,
+                            cargo: postulacion.puestoTitulo || postulacion.cargo,
+                            estadoNuevo: "Finalizado",
+                            postulacionId: postulacion.id,
+                            candidatoId: postulacion.candidatoId,
+                        }).catch(() => {});
                     }
                 } catch (errInf) {
                     console.warn("[informesController] No se pudo respaldar el informe en carpeta de postulación:", errInf.message);
@@ -275,16 +296,30 @@ export const informesController = {
                 });
             }
 
+            const informePrevio = await dataStore.obtenerInformePorId(id);
+            if (!informePrevio) {
+                return res.status(404).json({
+                    ok: false,
+                    mensaje: `No se encontró el informe psicolaboral #${id}.`,
+                });
+            }
+            if (informePrevio.estado === "Cerrado" || informePrevio.estado === "Cerrada") {
+                return res.status(409).json({
+                    ok: false,
+                    mensaje: "No se pueden agregar respuestas a un informe cerrado.",
+                });
+            }
+
             const informe = await dataStore.agregarRespuestaInforme(id, preguntaId, {
-                autor,
-                rol: rol || "evaluador",
+                autor: autor || req.usuario?.nombre,
+                rol: rol || req.usuario?.rol || "evaluador",
                 texto: texto.trim(),
             });
 
             if (!informe) {
                 return res.status(404).json({
                     ok: false,
-                    mensaje: `No se encontró el informe #${id} o la pregunta #${preguntaId}.`,
+                    mensaje: `No se encontró la pregunta #${preguntaId} en el informe #${id}.`,
                 });
             }
 

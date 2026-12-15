@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import { obtenerSesionEmpleado } from "../services/empleadosStorage";
 import { api } from "../services/api";
 import LogoAquaChile from "./LogoAquaChile";
+import Icono from "./Icono";
+import TutorialGuiadoModal from "./TutorialGuiadoModal";
 
 function HeaderRoles({
     rolActual,
@@ -28,6 +30,14 @@ function HeaderRoles({
         () => obtenerSesionEmpleado()?.usuario || null
     );
     const [nombreArea, setNombreArea] = useState("");
+    const [tutorialAbierto, setTutorialAbierto] = useState(() => {
+        try {
+            if (typeof localStorage === "undefined") return false;
+            return !localStorage.getItem(`aqua_tutorial_guiado_visto_${rolActual || "interno"}`);
+        } catch {
+            return false;
+        }
+    });
     const areaId = usuarioSesion?.area_id || null;
 
     // El jefe de área muestra el nombre de su área (usuario.area_id → areas_trabajo).
@@ -57,6 +67,7 @@ function HeaderRoles({
 
     const tabsPorDefecto = [
         { id: "dashboard", label: "Dashboard Operativo" },
+        { id: "kanban", label: "Tablero Kanban" },
         { id: "postulantesPorPuesto", label: "Lista de Candidatos" },
         { id: "entrevistas", label: "Calendario y Citaciones" },
         { id: "informes", label: "Informes de Candidatos" },
@@ -101,6 +112,29 @@ function HeaderRoles({
                         {nombreArea ? ` · ${nombreArea}` : ""}
                     </span>
 
+                    {/* Botón Tutorial Guiado (Req. 15 EFT) */}
+                    <button
+                        type="button"
+                        onClick={() => setTutorialAbierto(true)}
+                        style={{
+                            background: "#f0f9ff",
+                            border: "1px solid #0e97b3",
+                            borderRadius: "6px",
+                            padding: "6px 12px",
+                            fontSize: "13px",
+                            fontWeight: "600",
+                            cursor: "pointer",
+                            color: "#0b3b60",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "6px",
+                        }}
+                        title="Abrir recorrido guiado de funciones"
+                    >
+                        <Icono nombre="help" size={14} color="#0e97b3" />
+                        Tutorial
+                    </button>
+
                     {/* Botón Salir al Portal (idéntico al funcionamiento de Jefe de Área) */}
                     {onVolver && (
                         <button
@@ -138,6 +172,12 @@ function HeaderRoles({
                     </button>
                 ))}
             </nav>
+
+            <TutorialGuiadoModal
+                isOpen={tutorialAbierto}
+                rol={rolActual}
+                onCerrar={() => setTutorialAbierto(false)}
+            />
         </header>
     );
 }

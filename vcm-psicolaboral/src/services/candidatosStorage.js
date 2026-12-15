@@ -639,17 +639,19 @@ export async function registrarCuentaPostulante(datos) {
     );
     guardarCandidatosGlobales([candidatoCreado, ...filtrados]);
 
-    const usuariosActuales = cargarUsuariosPostulantesLocales().filter(
-        (u) => (u.email || "").toLowerCase() !== emailLimpio
-    );
-    guardarUsuariosPostulantesLocales([
-        ...usuariosActuales,
-        {
-            ...usuarioCreado,
-            rut: rutLimpio,
-            password: datos.password,
-        },
-    ]);
+    if (!desdeBackend) {
+        const usuariosActuales = cargarUsuariosPostulantesLocales().filter(
+            (u) => (u.email || "").toLowerCase() !== emailLimpio
+        );
+        guardarUsuariosPostulantesLocales([
+            ...usuariosActuales,
+            {
+                ...usuarioCreado,
+                rut: rutLimpio,
+                password: datos.password,
+            },
+        ]);
+    }
 
     const sesion = {
         usuario: usuarioCreado,

@@ -12,6 +12,7 @@ import {
     ROLES_EMPLEADO,
     DOMINIO_CORPORATIVO_AQUACHILE,
 } from "../middlewares/authMiddleware.js";
+import { validarRutChileno, validarEmail } from "../utils/validaciones.js";
 
 function generarToken(usuario, extraClaims = {}) {
     return jwt.sign(
@@ -153,14 +154,32 @@ export const authController = {
             if (!rut || !rut.trim()) {
                 return res.status(400).json({ ok: false, mensaje: "El RUT es obligatorio." });
             }
-            if (!email || !email.trim()) {
-                return res.status(400).json({ ok: false, mensaje: "El correo electrónico es obligatorio." });
+            if (!validarRutChileno(rut)) {
+                return res.status(400).json({
+                    ok: false,
+                    mensaje: "El RUT ingresado no es válido (verifique el dígito verificador).",
+                });
+            }
+            if (!email || !email.trim() || !validarEmail(email)) {
+                return res.status(400).json({
+                    ok: false,
+                    mensaje: "Debe ingresar un correo electrónico válido.",
+                });
             }
             if (!password || String(password).length < 6) {
                 return res.status(400).json({
                     ok: false,
                     mensaje: "La contraseña es obligatoria y debe tener al menos 6 caracteres.",
                 });
+            }
+            if (cvDataUrl) {
+                const validacionPdf = cvStorageService.validarArchivoPdf({
+                    cvDataUrl,
+                    nombreArchivo: cv_pdf,
+                });
+                if (!validacionPdf.valido) {
+                    return res.status(400).json({ ok: false, mensaje: validacionPdf.mensaje });
+                }
             }
 
             // Verificar si el correo ya existe antes de insertar el candidato
@@ -279,6 +298,14 @@ export const authController = {
      */
     async loginEntraId(req, res) {
         try {
+            if (process.env.ALLOW_ENTRA_ID_SIMULATION === "false") {
+                return res.status(403).json({
+                    ok: false,
+                    mensaje:
+                        "La simulación académica de Microsoft Entra ID está deshabilitada en este entorno.",
+                });
+            }
+
             const { email } = req.body || {};
             const emailNormalizado = (email || "").trim().toLowerCase();
 

@@ -2,6 +2,7 @@
  * Controlador de Áreas de Trabajo (catálogo organizacional de AquaChile)
  */
 import { dataStore } from "../data/dataStore.js";
+import { esEmpleadoAutorizado } from "../middlewares/authMiddleware.js";
 
 export const areasController = {
     /**
@@ -42,7 +43,11 @@ export const areasController = {
                 });
             }
 
-            const puestos = await dataStore.obtenerPuestos({ areaId: area.id });
+            const esEmpleado = esEmpleadoAutorizado(req.usuario);
+            const puestos = await dataStore.obtenerPuestos({
+                areaId: area.id,
+                estado: esEmpleado ? undefined : "Abierto",
+            });
 
             return res.status(200).json({
                 ok: true,

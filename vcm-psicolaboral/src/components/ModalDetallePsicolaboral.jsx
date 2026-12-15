@@ -11,6 +11,7 @@ import { calcularEdad } from "../utils/calcularRut";
 import { abrirCvDocumento, abrirDocumentoPdf } from "../utils/visorCv";
 import SelectorTagsPsicolaborales from "./SelectorTagsPsicolaborales";
 import { api } from "../services/api";
+import { obtenerSesionEmpleado } from "../services/empleadosStorage";
 import {
     TAGS_FORTALEZAS_SUGERIDOS,
     TAGS_DEBILIDADES_SUGERIDAS,
@@ -126,6 +127,81 @@ export default function ModalDetallePsicolaboral({
     const [errorIa, setErrorIa] = useState("");
     const [copiadoPreguntas, setCopiadoPreguntas] = useState(false);
 
+    // Estados para Carpeta Privada y Transcripción Autorizada (EFT-E07)
+    const [carpetaInfo, setCarpetaInfo] = useState(null);
+    const [cargandoCarpeta, setCargandoCarpeta] = useState(false);
+    const [textoTranscripcion, setTextoTranscripcion] = useState("");
+    const [autorizacionTranscripcion, setAutorizacionTranscripcion] = useState(false);
+    const [guardandoTranscripcion, setGuardandoTranscripcion] = useState(false);
+    const [feedbackTranscripcion, setFeedbackTranscripcion] = useState({ tipo: "", texto: "" });
+
+    const postulacionIdActiva =
+        candidatoActivo?.postulacionId ||
+        (candidatoActivo?.puestoTrabajoId ? candidatoActivo.id : null) ||
+        informeActivo?.postulacionId ||
+        null;
+
+    const handleCargarCarpeta = async () => {
+        if (!postulacionIdActiva) return;
+        setCargandoCarpeta(true);
+        try {
+            const info = await api.getCarpetaPostulacion(postulacionIdActiva);
+            setCarpetaInfo(info);
+        } catch (err) {
+            setFeedbackTranscripcion({
+                tipo: "error",
+                texto: err.message || "No se pudo consultar la carpeta privada de la postulación.",
+            });
+        } finally {
+            setCargandoCarpeta(false);
+        }
+    };
+
+    const handleGuardarTranscripcion = async (e) => {
+        e.preventDefault();
+        if (!postulacionIdActiva) {
+            setFeedbackTranscripcion({
+                tipo: "error",
+                texto: "Esta ficha no tiene una postulación asociada para guardar transcripción.",
+            });
+            return;
+        }
+        if (!autorizacionTranscripcion) {
+            setFeedbackTranscripcion({
+                tipo: "error",
+                texto: "Debe marcar la confirmación de autorización explícita antes de guardar la transcripción.",
+            });
+            return;
+        }
+        if (!textoTranscripcion.trim()) {
+            setFeedbackTranscripcion({
+                tipo: "error",
+                texto: "Ingrese las anotaciones o transcripción de la entrevista.",
+            });
+            return;
+        }
+        setGuardandoTranscripcion(true);
+        setFeedbackTranscripcion({ tipo: "", texto: "" });
+        try {
+            const resp = await api.guardarTranscripcionPostulacion(postulacionIdActiva, {
+                contenido: textoTranscripcion.trim(),
+                autorizacionTranscripcion: true,
+            });
+            setFeedbackTranscripcion({
+                tipo: "exito",
+                texto: `Transcripción almacenada con autorización (${resp?.archivoTranscripcion || "archivo .txt"}).`,
+            });
+            await handleCargarCarpeta();
+        } catch (err) {
+            setFeedbackTranscripcion({
+                tipo: "error",
+                texto: err.message || "Error al guardar la transcripción autorizada.",
+            });
+        } finally {
+            setGuardandoTranscripcion(false);
+        }
+    };
+
     const handleGenerarAnalisisIa = async () => {
         setCargandoIa(true);
         setErrorIa("");
@@ -134,8 +210,9 @@ export default function ModalDetallePsicolaboral({
                 candidatoId: candidatoActivo.id,
                 nombre: candidatoActivo.nombre,
                 especialidad: candidatoActivo.especialidad || candidatoActivo.cargo,
-                experienciaLaboral: candidatoActivo.experienciaLaboral,
-                infoMedica: candidatoActivo.infoMedica,
+                experienciaLaboral:
+                    candidatoActivo.experienciaLaboral || candidatoActivo.antecedentes || "",
+                antecedentes: candidatoActivo.antecedentes || "",
                 cargoPostulado: candidatoActivo.cargo || candidatoActivo.puestoTitulo || "Operador de Planta",
                 planta: candidatoActivo.planta || "Puerto Montt",
             });
@@ -204,11 +281,14 @@ export default function ModalDetallePsicolaboral({
         setErrorEvaluacion("");
         setEnviando(true);
 
+        const nombreUsuarioActual =
+            obtenerSesionEmpleado()?.usuario?.nombre ||
+            (rolActual === "evaluador" ? "Evaluador AquaChile" : "Profesional AquaChile");
         const dictamenOficial = dictamenElegido;
         const nuevoItemHistorial = {
             fecha: new Date().toISOString(),
             accion: "Informe Psicolaboral Cerrado (En proceso)",
-            autor: rolActual === "evaluador" ? "Carolina Díaz (Evaluador)" : "Profesional Evaluador",
+            autor: `${nombreUsuarioActual} (${rolActual || "evaluador"})`,
             rol: rolActual,
             detalle: `Dictamen: ${dictamenOficial}. Estado actualizado a 'En proceso'. Fortalezas: ${fortalezas.length}, Debilidades: ${debilidades.length}.`,
         };
@@ -231,10 +311,10 @@ export default function ModalDetallePsicolaboral({
                 onCambiarEstado(candidatoActivo.id, "En proceso");
             }
 
-            // 2. Guardar dictamen y cerrar informe psicolaboral a "En proceso"
-            if (typeof onActualizarInforme === "function" && informeActivo?.id) {
+            // 2. Guardar dictamen en informe psicolaboral si no se guardó vía onGuardarEvaluacion
+            if (typeof onActualizarInforme === "function" && informeActivo?.id && typeof onGuardarEvaluacion !== "function") {
                 await onActualizarInforme(informeActivo.id, {
-                    evaluador: "Carolina Díaz (Evaluador)",
+                    evaluador: nombreUsuarioActual,
                     fechaEvaluacion,
                     dictamen: dictamenOficial,
                     conclusiones: conclusionesFinal,
@@ -407,6 +487,7 @@ export default function ModalDetallePsicolaboral({
 
                 {/* ==================== CUERPO EN SPLIT VIEW ==================== */}
                 <div
+                    className="modal-psicolaboral-grid"
                     style={{
                         display: "grid",
                         gridTemplateColumns: "340px 1fr",
@@ -680,7 +761,7 @@ export default function ModalDetallePsicolaboral({
                             {/* Parámetros de la postulación */}
                             <div style={{ marginTop: "6px", paddingTop: "10px", borderTop: "1px solid #dee2e6" }}>
                                 <span style={{ color: "#6c757d", fontSize: "11.5px", display: "block" }}>Estado en el Flujo</span>
-                                {typeof onCambiarEstado === "function" ? (
+                                {typeof onCambiarEstado === "function" && rolActual !== "jefatura" ? (
                                     <select
                                         className="form-select form-select-sm"
                                         value={candidatoActivo.estado}
@@ -836,6 +917,30 @@ export default function ModalDetallePsicolaboral({
 
                             <button
                                 type="button"
+                                onClick={() => {
+                                    setTabActiva("carpeta");
+                                    if (!carpetaInfo && postulacionIdActiva) handleCargarCarpeta();
+                                }}
+                                style={{
+                                    padding: "13px 18px",
+                                    border: "none",
+                                    borderBottom: tabActiva === "carpeta" ? "3px solid #0e97b3" : "3px solid transparent",
+                                    backgroundColor: "transparent",
+                                    fontWeight: tabActiva === "carpeta" ? "700" : "600",
+                                    color: tabActiva === "carpeta" ? "#0e97b3" : "#555",
+                                    cursor: "pointer",
+                                    fontSize: "13.5px",
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: "8px",
+                                }}
+                            >
+                                <Icono nombre="fileText" size={14} />
+                                Carpeta y Transcripción
+                            </button>
+
+                            <button
+                                type="button"
                                 onClick={() => setTabActiva("asistente_ia")}
                                 style={{
                                     padding: "13px 18px",
@@ -961,29 +1066,35 @@ export default function ModalDetallePsicolaboral({
 
                                         {/* Selector de Fortalezas */}
                                         <div>
-                                            <label style={{ fontSize: "12.5px", fontWeight: "700", color: "#198754", display: "flex", alignItems: "center", gap: "5px", marginBottom: "4px" }}>
-                                                <Icono nombre="check" size={14} /> Fortalezas y Competencias Clave
-                                            </label>
                                             <SelectorTagsPsicolaborales
-                                                tagsSeleccionados={fortalezas}
-                                                onTagsChange={setFortalezas}
+                                                titulo="Fortalezas y Competencias Clave"
+                                                tipo="fortalezas"
+                                                tagsActuales={fortalezas}
                                                 sugerencias={TAGS_FORTALEZAS_SUGERIDOS}
-                                                colorBase="#198754"
-                                                placeholder="Agregar fortaleza..."
+                                                esEditable={true}
+                                                onAgregarTag={(tag) =>
+                                                    setFortalezas((prev) => (prev.includes(tag) ? prev : [...prev, tag]))
+                                                }
+                                                onRemoverTag={(tag) =>
+                                                    setFortalezas((prev) => prev.filter((item) => item !== tag))
+                                                }
                                             />
                                         </div>
 
                                         {/* Selector de Debilidades / Oportunidades de Mejora */}
                                         <div>
-                                            <label style={{ fontSize: "12.5px", fontWeight: "700", color: "#d63384", display: "flex", alignItems: "center", gap: "5px", marginBottom: "4px" }}>
-                                                <Icono nombre="alert" size={14} /> Aspectos por Desarrollar / Con Reservas
-                                            </label>
                                             <SelectorTagsPsicolaborales
-                                                tagsSeleccionados={debilidades}
-                                                onTagsChange={setDebilidades}
+                                                titulo="Aspectos por Desarrollar / Con Reservas"
+                                                tipo="debilidades"
+                                                tagsActuales={debilidades}
                                                 sugerencias={TAGS_DEBILIDADES_SUGERIDAS}
-                                                colorBase="#d63384"
-                                                placeholder="Agregar aspecto por desarrollar..."
+                                                esEditable={true}
+                                                onAgregarTag={(tag) =>
+                                                    setDebilidades((prev) => (prev.includes(tag) ? prev : [...prev, tag]))
+                                                }
+                                                onRemoverTag={(tag) =>
+                                                    setDebilidades((prev) => prev.filter((item) => item !== tag))
+                                                }
                                             />
                                         </div>
 
@@ -1316,6 +1427,205 @@ export default function ModalDetallePsicolaboral({
                             </div>
                         )}
 
+                        {/* ==================== PESTAÑA: TRAZABILIDAD E HISTORIAL ==================== */}
+                        {tabActiva === "historial" && (
+                            <div style={{ padding: "18px 22px", overflowY: "auto", flex: 1, fontSize: "13px" }}>
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
+                                    <h4 style={{ margin: 0, fontSize: "15px", color: "#212529" }}>
+                                        Bitácora y Trazabilidad del Proceso
+                                    </h4>
+                                    <span style={{ fontSize: "12px", color: "#6c757d" }}>
+                                        {historialCompleto.length} evento{historialCompleto.length === 1 ? "" : "s"} registrado{historialCompleto.length === 1 ? "" : "s"}
+                                    </span>
+                                </div>
+
+                                {historialCompleto.length === 0 ? (
+                                    <div style={{ padding: "28px", textAlign: "center", backgroundColor: "#f8f9fa", borderRadius: "8px", border: "1px dashed #ced4da", color: "#6c757d" }}>
+                                        Aún no existen movimientos registrados en la bitácora de este postulante.
+                                    </div>
+                                ) : (
+                                    <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                                        {historialCompleto.map((item, idx) => (
+                                            <div
+                                                key={`${item.fecha || idx}-${idx}`}
+                                                style={{
+                                                    borderLeft: "4px solid #0e97b3",
+                                                    backgroundColor: "#f8fafc",
+                                                    borderRadius: "0 8px 8px 0",
+                                                    padding: "12px 14px",
+                                                    border: "1px solid #e2e8f0",
+                                                    borderLeftWidth: "4px",
+                                                    borderLeftColor: "#0e97b3",
+                                                }}
+                                            >
+                                                <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "6px", marginBottom: "4px" }}>
+                                                    <strong style={{ color: "#0f172a" }}>{item.accion || "Actualización"}</strong>
+                                                    <span style={{ fontSize: "11.5px", color: "#64748b" }}>
+                                                        {item.fecha ? new Date(item.fecha).toLocaleString("es-CL") : "Fecha no informada"}
+                                                    </span>
+                                                </div>
+                                                <div style={{ fontSize: "12px", color: "#475569", marginBottom: "4px" }}>
+                                                    Responsable: <strong>{item.autor || "Sistema Aqua-Contratos"}</strong>
+                                                </div>
+                                                {item.detalle && (
+                                                    <p style={{ margin: 0, fontSize: "12.5px", color: "#334155", lineHeight: 1.45 }}>
+                                                        {item.detalle}
+                                                    </p>
+                                                )}
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {/* ==================== PESTAÑA: CARPETA PRIVADA Y TRANSCRIPCIÓN AUTORIZADA ==================== */}
+                        {tabActiva === "carpeta" && (
+                            <div style={{ padding: "18px 22px", overflowY: "auto", flex: 1, fontSize: "13px" }}>
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px", marginBottom: "14px" }}>
+                                    <div>
+                                        <h4 style={{ margin: 0, fontSize: "15px", color: "#212529" }}>
+                                            Carpeta Privada de Postulación y Anotaciones de Entrevista
+                                        </h4>
+                                        <span style={{ fontSize: "12px", color: "#6c757d" }}>
+                                            Almacenamiento persistente restringido a usuarios autorizados (EFT-E07)
+                                        </span>
+                                    </div>
+                                    {postulacionIdActiva && (
+                                        <button
+                                            type="button"
+                                            className="btn btn-sm btn-outline-primary"
+                                            onClick={handleCargarCarpeta}
+                                            disabled={cargandoCarpeta}
+                                        >
+                                            {cargandoCarpeta ? "Actualizando..." : "Refrescar carpeta"}
+                                        </button>
+                                    )}
+                                </div>
+
+                                <div style={{ backgroundColor: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "8px", padding: "14px", marginBottom: "16px" }}>
+                                    <div style={{ display: "flex", flexWrap: "wrap", gap: "16px", justifyContent: "space-between", alignItems: "center" }}>
+                                        <div>
+                                            <span style={{ fontSize: "11.5px", color: "#64748b", display: "block" }}>Código único de carpeta privada</span>
+                                            <code style={{ fontSize: "13px", fontWeight: "700", color: "#0b3b60" }}>
+                                                {carpetaInfo?.codigoCarpeta || candidatoActivo.codigoCarpeta || "Se genera automáticamente al postular"}
+                                            </code>
+                                        </div>
+                                        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                                            {candidatoActivo.id && (
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-sm btn-outline-secondary"
+                                                    onClick={() => api.descargarCvCandidato(candidatoActivo.id, cvArchivo || "CV_postulante.pdf")}
+                                                >
+                                                    <Icono nombre="download" size={13} /> Descargar CV
+                                                </button>
+                                            )}
+                                            {postulacionIdActiva && (carpetaInfo?.archivoTranscripcion || candidatoActivo.archivoTranscripcion) && (
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-sm btn-outline-success"
+                                                    onClick={() =>
+                                                        api.descargarTranscripcionPostulacion(
+                                                            postulacionIdActiva,
+                                                            carpetaInfo?.archivoTranscripcion || candidatoActivo.archivoTranscripcion
+                                                        )
+                                                    }
+                                                >
+                                                    <Icono nombre="download" size={13} /> Descargar Transcripción
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {Array.isArray(carpetaInfo?.archivos) && carpetaInfo.archivos.length > 0 && (
+                                        <div style={{ marginTop: "10px", paddingTop: "10px", borderTop: "1px solid #e2e8f0" }}>
+                                            <strong style={{ fontSize: "12px", color: "#475569", display: "block", marginBottom: "6px" }}>
+                                                Archivos persistidos en la carpeta:
+                                            </strong>
+                                            <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                                                {carpetaInfo.archivos.map((arch) => (
+                                                    <span
+                                                        key={arch}
+                                                        style={{
+                                                            fontSize: "11.5px",
+                                                            padding: "3px 8px",
+                                                            backgroundColor: "#e0f2fe",
+                                                            color: "#0369a1",
+                                                            borderRadius: "999px",
+                                                            fontFamily: "monospace",
+                                                        }}
+                                                    >
+                                                        {arch}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+
+                                {feedbackTranscripcion.texto && (
+                                    <div
+                                        role="alert"
+                                        style={{
+                                            padding: "10px 14px",
+                                            borderRadius: "6px",
+                                            marginBottom: "14px",
+                                            backgroundColor: feedbackTranscripcion.tipo === "exito" ? "#d1e7dd" : "#f8d7da",
+                                            color: feedbackTranscripcion.tipo === "exito" ? "#0f5132" : "#842029",
+                                            border: `1px solid ${feedbackTranscripcion.tipo === "exito" ? "#badbcc" : "#f5c2c7"}`,
+                                            fontWeight: "600",
+                                        }}
+                                    >
+                                        {feedbackTranscripcion.texto}
+                                    </div>
+                                )}
+
+                                {rolActual === "evaluador" || rolActual === "analista" ? (
+                                    <form onSubmit={handleGuardarTranscripcion} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                                        <div>
+                                            <label htmlFor="textarea-transcripcion-entrevista" style={{ fontWeight: "700", fontSize: "12.5px", display: "block", marginBottom: "4px" }}>
+                                                Anotaciones / Transcripción en Tiempo Real de la Entrevista
+                                            </label>
+                                            <textarea
+                                                id="textarea-transcripcion-entrevista"
+                                                rows={5}
+                                                className="form-control"
+                                                placeholder="Registre aquí notas clave o la transcripción de la entrevista psicolaboral..."
+                                                value={textoTranscripcion}
+                                                onChange={(e) => setTextoTranscripcion(e.target.value)}
+                                                style={{ fontSize: "13px" }}
+                                            />
+                                        </div>
+
+                                        <label style={{ display: "flex", alignItems: "flex-start", gap: "8px", fontSize: "12.5px", color: "#334155", cursor: "pointer" }}>
+                                            <input
+                                                type="checkbox"
+                                                checked={autorizacionTranscripcion}
+                                                onChange={(e) => setAutorizacionTranscripcion(e.target.checked)}
+                                                style={{ marginTop: "3px" }}
+                                            />
+                                            <span>
+                                                <strong>Autorización obligatoria:</strong> Confirmo que el postulante fue informado y otorgó autorización explícita para registrar anotaciones o transcripción de esta entrevista.
+                                            </span>
+                                        </label>
+
+                                        <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                                            <BotonOrange
+                                                type="submit"
+                                                texto={guardandoTranscripcion ? "Guardando..." : "Guardar Transcripción Autorizada"}
+                                                disabled={guardandoTranscripcion || !postulacionIdActiva}
+                                            />
+                                        </div>
+                                    </form>
+                                ) : (
+                                    <div style={{ padding: "12px 14px", backgroundColor: "#fffbeb", border: "1px solid #fde68a", borderRadius: "6px", color: "#92400e", fontSize: "12.5px" }}>
+                                        Modo solo lectura para Jefatura: puede consultar la trazabilidad de la carpeta privada sin modificar evaluaciones ni transcripciones.
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
                         {/* ==================== PESTAÑA: ASISTENTE DE EVALUACIÓN ==================== */}
                         {tabActiva === "asistente_ia" && (
                             <div style={{ padding: "18px 22px", overflowY: "auto", flex: 1, fontSize: "13px" }}>
@@ -1473,6 +1783,52 @@ export default function ModalDetallePsicolaboral({
                                                     </li>
                                                 ))}
                                             </ol>
+                                        </div>
+
+                                        {/* Transparencia de IA Responsable (EFT-E11) */}
+                                        <div style={{ backgroundColor: "#f8fafc", border: "1px solid #cbd5e1", borderRadius: "8px", padding: "14px" }}>
+                                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "6px", marginBottom: "8px" }}>
+                                                <strong style={{ fontSize: "13px", color: "#0f172a" }}>
+                                                    Transparencia, Criterios y Control Humano (IA Responsable)
+                                                </strong>
+                                                <span style={{ fontSize: "11px", fontWeight: "700", backgroundColor: "#dcfce7", color: "#166534", padding: "2px 8px", borderRadius: "999px" }}>
+                                                    Revisión Humana Obligatoria · Sin Descarte Automático
+                                                </span>
+                                            </div>
+                                            <p style={{ margin: "0 0 8px 0", fontSize: "12px", color: "#334155" }}>
+                                                <strong>Modelo utilizado:</strong>{" "}
+                                                {analisisIa.transparencia?.modeloUtilizado || analisisIa.motor}
+                                            </p>
+                                            {Array.isArray(analisisIa.transparencia?.criteriosAnalisis) && (
+                                                <div style={{ marginBottom: "8px" }}>
+                                                    <strong style={{ fontSize: "12px", color: "#334155" }}>Criterios de análisis:</strong>
+                                                    <ul style={{ margin: "4px 0 0", paddingLeft: "18px", fontSize: "12px", color: "#475569" }}>
+                                                        {analisisIa.transparencia.criteriosAnalisis.map((c, i) => (
+                                                            <li key={i}>{c}</li>
+                                                        ))}
+                                                    </ul>
+                                                </div>
+                                            )}
+                                            {Array.isArray(analisisIa.transparencia?.sesgosConsiderados) && (
+                                                <div style={{ marginBottom: "8px" }}>
+                                                    <strong style={{ fontSize: "12px", color: "#334155" }}>Sesgos y mitigación aplicada:</strong>
+                                                    <ul style={{ margin: "4px 0 0", paddingLeft: "18px", fontSize: "12px", color: "#475569" }}>
+                                                        {analisisIa.transparencia.sesgosConsiderados.map((s, i) => (
+                                                            <li key={i}>{s}</li>
+                                                        ))}
+                                                    </ul>
+                                                </div>
+                                            )}
+                                            {Array.isArray(analisisIa.transparencia?.limitaciones) && (
+                                                <div>
+                                                    <strong style={{ fontSize: "12px", color: "#334155" }}>Limitaciones conocidas:</strong>
+                                                    <ul style={{ margin: "4px 0 0", paddingLeft: "18px", fontSize: "12px", color: "#475569" }}>
+                                                        {analisisIa.transparencia.limitaciones.map((l, i) => (
+                                                            <li key={i}>{l}</li>
+                                                        ))}
+                                                    </ul>
+                                                </div>
+                                            )}
                                         </div>
                                     </div>
                                 ) : (

@@ -17,6 +17,7 @@ import {
     SolicitudInformeModel,
     UsuarioModel,
     EtiquetaModel,
+    NotificacionCorreoModel,
 } from "./models.js";
 import {
     AREAS_SEED,
@@ -43,6 +44,7 @@ const JSON_POSTULACIONES_FILE = path.join(__dirname, "aqua_postulaciones.json");
 const JSON_USUARIOS_FILE = path.join(__dirname, "aqua_usuarios.json");
 const JSON_AREAS_FILE = path.join(__dirname, "aqua_areas.json");
 const JSON_ETIQUETAS_FILE = path.join(__dirname, "aqua_etiquetas.json");
+const JSON_NOTIFICACIONES_FILE = path.join(__dirname, "aqua_notificaciones.json");
 
 let useMongo = false;
 
@@ -54,6 +56,7 @@ let memoryStorePostulaciones = [];
 let memoryStoreUsuarios = [];
 let memoryStoreAreas = [];
 let memoryStoreEtiquetas = [];
+let memoryStoreNotificaciones = [];
 
 const limpiarRut = (rut) => (rut || "").replace(/[.-]/g, "").trim().toLowerCase();
 
@@ -83,6 +86,7 @@ function inicializarFallbackJson() {
     memoryStoreUsuarios = cargarJSON(JSON_USUARIOS_FILE, USUARIOS_SEED);
     memoryStoreAreas = cargarJSON(JSON_AREAS_FILE, AREAS_SEED);
     memoryStoreEtiquetas = cargarJSON(JSON_ETIQUETAS_FILE, ETIQUETAS_SEED);
+    memoryStoreNotificaciones = cargarJSON(JSON_NOTIFICACIONES_FILE, []);
 
     // Asegurar que todos los usuarios semilla existan en el fallback
     for (const uSeed of USUARIOS_SEED) {
@@ -124,6 +128,7 @@ function persistJson(tipo) {
         if (tipo === "usuarios" || !tipo) fs.writeFileSync(JSON_USUARIOS_FILE, JSON.stringify(memoryStoreUsuarios, null, 2), "utf-8");
         if (tipo === "areas" || !tipo) fs.writeFileSync(JSON_AREAS_FILE, JSON.stringify(memoryStoreAreas, null, 2), "utf-8");
         if (tipo === "etiquetas" || !tipo) fs.writeFileSync(JSON_ETIQUETAS_FILE, JSON.stringify(memoryStoreEtiquetas, null, 2), "utf-8");
+        if (tipo === "notificaciones" || !tipo) fs.writeFileSync(JSON_NOTIFICACIONES_FILE, JSON.stringify(memoryStoreNotificaciones, null, 2), "utf-8");
     } catch {
         // Ignorar
     }
@@ -334,6 +339,7 @@ export const db = {
             fortalezas: Array.isArray(datos.fortalezas) ? datos.fortalezas : [],
             debilidades: Array.isArray(datos.debilidades) ? datos.debilidades : [],
             historial: Array.isArray(datos.historial) ? datos.historial : [],
+            consentimientoPrivacidad: Boolean(datos.consentimientoPrivacidad),
         };
 
         if (this.isUsingMongo()) {
@@ -354,7 +360,7 @@ export const db = {
             "especialidad", "planta", "cargo", "familiaCargo", "evaluador",
             "estado", "antecedentes", "infoMedica", "experienciaLaboral",
             "resultadoPsicologico", "fechaEvaluacion", "conclusiones",
-            "fortalezas", "debilidades", "historial",
+            "fortalezas", "debilidades", "historial", "consentimientoPrivacidad",
         ];
 
         const payload = {};
@@ -770,6 +776,13 @@ export const db = {
             fechaPostulacion,
             evaluadorAsignado,
             fechaEntrevista: null,
+            tipoCitacion: "Entrevistas físicas",
+            eventoCalendarId: "",
+            estadoReserva: "Sin reserva",
+            evaluadorEmail: "",
+            historialReservas: [],
+            enlaceGoogleMeet: "",
+            urlGoogleCalendar: "",
             respuestaCandidato: "Pendiente",
             sugerenciaFecha: null,
             dictamenPsicologico: "Pendiente",
@@ -793,6 +806,7 @@ export const db = {
         const numId = Number(id);
         const camposPermitidos = [
             "estado", "evaluadorAsignado", "fechaEntrevista", "tipoCitacion",
+            "eventoCalendarId", "estadoReserva", "evaluadorEmail", "historialReservas",
             "enlaceGoogleMeet", "urlGoogleCalendar", "respuestaCandidato",
             "sugerenciaFecha", "dictamenPsicologico", "observaciones", "conclusiones",
             "decisionFinal", "codigoCarpeta", "rutaCarpetaPrivada", "rutaCvPrivado",
@@ -1331,6 +1345,9 @@ export const db = {
                 ? informe.preguntas
                 : [];
 
+        const existePregunta = preguntasBase.some((p) => Number(p.id) === numPreguntaId);
+        if (!existePregunta) return null;
+
         const preguntasActualizadas = preguntasBase.map((p) => {
             if (Number(p.id) === numPreguntaId) {
                 return {
@@ -1487,5 +1504,60 @@ export const db = {
 
     obtenerCatalogos() {
         return CATALOGOS_SEED;
+    },
+
+    // ==================== NOTIFICACIONES DE CORREO (Resend · EFT-E08) ====================
+    async registrarNotificacionCorreo(datos) {
+        const nuevoId = await siguienteIdMongo(NotificacionCorreoModel, memoryStoreNotificaciones);
+        const registro = {
+            id: nuevoId,
+            tipo: String(datos.tipo || "notificacion"),
+            evento: String(datos.evento || "proceso"),
+            destinatario: String(datos.destinatario || ""),
+            asunto: String(datos.asunto || ""),
+            estado: String(datos.estado || "simulacion"),
+            modo: String(datos.modo || "simulacion"),
+            resendId: datos.resendId || null,
+            error: datos.error ? String(datos.error) : null,
+            postulacionId: datos.postulacionId ? Number(datos.postulacionId) : null,
+            candidatoId: datos.candidatoId ? Number(datos.candidatoId) : null,
+            fecha: datos.fecha || new Date().toISOString(),
+        };
+
+        if (this.isUsingMongo()) {
+            const doc = await NotificacionCorreoModel.create(registro);
+            return doc.toJSON();
+        }
+
+        if (!memoryStoreNotificaciones) memoryStoreNotificaciones = [];
+        memoryStoreNotificaciones.unshift(registro);
+        if (memoryStoreNotificaciones.length > 200) {
+            memoryStoreNotificaciones = memoryStoreNotificaciones.slice(0, 200);
+        }
+        persistJson("notificaciones");
+        return registro;
+    },
+
+    async obtenerNotificacionesCorreo({ postulacionId, candidatoId, limite = 50 } = {}) {
+        let lista = [];
+        if (this.isUsingMongo()) {
+            const filtro = {};
+            if (postulacionId) filtro.postulacionId = Number(postulacionId);
+            if (candidatoId) filtro.candidatoId = Number(candidatoId);
+            const docs = await NotificacionCorreoModel.find(filtro)
+                .sort({ id: -1 })
+                .limit(Number(limite) || 50);
+            lista = docs.map((d) => d.toJSON());
+            return lista;
+        }
+
+        lista = [...(memoryStoreNotificaciones || [])];
+        if (postulacionId) {
+            lista = lista.filter((n) => Number(n.postulacionId) === Number(postulacionId));
+        }
+        if (candidatoId) {
+            lista = lista.filter((n) => Number(n.candidatoId) === Number(candidatoId));
+        }
+        return lista.slice(0, Number(limite) || 50);
     },
 };

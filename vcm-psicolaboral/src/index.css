@@ -481,3 +481,29 @@ h1{
   border-radius: 6px;
   margin-top: 10px;
 }
+
+/* Ajustes responsivos EFT-E01 (móvil y tablet) */
+@media (max-width: 900px) {
+  .modal-psicolaboral-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .header-roles {
+    padding: 12px 14px !important;
+  }
+
+  .nav-tabs-lista {
+    overflow-x: auto;
+    flex-wrap: nowrap !important;
+    padding-bottom: 4px;
+  }
+
+  .nav-tab-boton {
+    white-space: nowrap;
+  }
+
+  .table-responsive-aqua {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}

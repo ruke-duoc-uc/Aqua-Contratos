@@ -1,0 +1,27 @@
+# Dependencias
+node_modules/
+backend/node_modules/
+vcm-psicolaboral/node_modules/
+
+# Variables de entorno y secretos
+.env
+.env.local
+.env.*.local
+backend/.env
+vcm-psicolaboral/.env
+
+# Builds y reportes generados
+dist/
+vcm-psicolaboral/dist/
+coverage/
+vcm-psicolaboral/coverage/
+backend/coverage/
+
+# Logs y archivos temporales
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Archivos privados subidos en ejecución/pruebas (protección de datos de postulantes)
+backend/uploads/postulantes/

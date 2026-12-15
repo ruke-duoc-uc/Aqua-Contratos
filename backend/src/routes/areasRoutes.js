@@ -3,6 +3,7 @@
  */
 import { Router } from "express";
 import { areasController } from "../controllers/areasController.js";
+import { opcionalToken } from "../middlewares/authMiddleware.js";
 
 const router = Router();
 
@@ -10,6 +11,6 @@ const router = Router();
 router.get("/", areasController.listar);
 
 // GET /api/areas/:id
-router.get("/:id", areasController.obtenerPorId);
+router.get("/:id", opcionalToken, areasController.obtenerPorId);
 
 export default router;

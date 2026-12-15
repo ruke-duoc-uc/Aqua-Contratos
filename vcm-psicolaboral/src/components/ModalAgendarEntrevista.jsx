@@ -6,20 +6,23 @@ import { construirUrlGoogleCalendar, generarEnlaceGoogleMeet } from "../utils/go
 
 function ModalAgendarEntrevista({ isOpen, postulante, onCerrar, onAgendar }) {
     // Obtener fecha por defecto (mañana a las 10:00) o existente
+    const formatearLocalInput = (d) => {
+        const anio = d.getFullYear();
+        const mes = String(d.getMonth() + 1).padStart(2, "0");
+        const dia = String(d.getDate()).padStart(2, "0");
+        const horas = String(d.getHours()).padStart(2, "0");
+        const min = String(d.getMinutes()).padStart(2, "0");
+        return `${anio}-${mes}-${dia}T${horas}:${min}`;
+    };
+
     const obtenerFechaDefecto = () => {
         if (postulante?.fechaEntrevista && !isNaN(new Date(postulante.fechaEntrevista).getTime())) {
-            const d = new Date(postulante.fechaEntrevista);
-            return d.toISOString().slice(0, 16);
+            return formatearLocalInput(new Date(postulante.fechaEntrevista));
         }
         const manana = new Date();
         manana.setDate(manana.getDate() + 1);
         manana.setHours(10, 0, 0, 0);
-        const anio = manana.getFullYear();
-        const mes = String(manana.getMonth() + 1).padStart(2, "0");
-        const dia = String(manana.getDate()).padStart(2, "0");
-        const horas = String(manana.getHours()).padStart(2, "0");
-        const min = String(manana.getMinutes()).padStart(2, "0");
-        return `${anio}-${mes}-${dia}T${horas}:${min}`;
+        return formatearLocalInput(manana);
     };
 
     const [fechaHora, setFechaHora] = useState(obtenerFechaDefecto);
@@ -52,7 +55,7 @@ function ModalAgendarEntrevista({ isOpen, postulante, onCerrar, onAgendar }) {
         tipoCitacion,
         fechaHora,
         candidatoNombre: nombrePostulante,
-        candidatoEmail: postulante.candidatoEmail || postulante.email || "",
+        candidatoEmail: correoGmail || postulante.candidatoEmail || postulante.email || "",
         puestoTitulo: cargoPostulante,
         planta: plantaPostulante,
         evaluador,

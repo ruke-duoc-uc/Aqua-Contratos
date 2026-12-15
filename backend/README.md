@@ -1,146 +1,55 @@
-# Aqua-Contratos API REST 🐟🛠️
+# Aqua-Contratos · Backend API REST (Express + MongoDB)
 
-Backend y servicios web en **Node.js + Express** para el sistema de centralización y digitalización de evaluaciones psicolaborales de **AquaChile** (DSY1104 · Full Stack II).
-
----
-
-## 📁 Estructura del Backend
-
-```
-backend/
-├── .env.example              # Variables de entorno de referencia
-├── .gitignore                # Archivos ignorados por git (node_modules, .env)
-├── package.json              # Dependencias y scripts de Node.js
-├── README.md                 # Especificación de la API REST
-└── src/
-    ├── app.js                # Configuración de Express, CORS y middleware
-    ├── index.js              # Punto de entrada y arranque del servidor
-    ├── controllers/          # Lógica de negocio y controladores HTTP
-    │   ├── authController.js
-    │   ├── puestosController.js
-    │   ├── postulacionesController.js
-    │   ├── candidatosController.js
-    │   ├── solicitudesController.js
-    │   ├── informesController.js
-    │   └── dashboardController.js
-    ├── routes/               # Definición de rutas REST
-    │   ├── authRoutes.js
-    │   ├── puestosRoutes.js
-    │   ├── postulacionesRoutes.js
-    │   ├── candidatosRoutes.js
-    │   ├── solicitudesRoutes.js
-    │   ├── informesRoutes.js
-    │   └── dashboardRoutes.js
-    ├── data/                 # Capa de datos y persistencia (MongoDB con Mongoose)
-    │   ├── db.js             # Conexión MongoDB, CRUD y respaldo en archivos JSON
-    │   ├── models.js         # Esquemas y modelos de Mongoose
-    │   ├── seedData.js       # Datos de prueba alineados con el caso AquaChile
-    │   └── dataStore.js      # Operaciones CRUD y reglas de negocio
-    └── middlewares/          # Manejo de errores y rutas 404
-        └── errorHandler.js
-```
+Servidor API REST de **Aqua-Contratos** desarrollado en **Node.js (ESM)** y **Express 4**, con persistencia híbrida **MongoDB (Mongoose)** + respaldo local JSON, autenticación **JWT + bcryptjs**, almacenamiento privado de documentos PDF y transcripciones autorizadas, notificaciones con **Resend**, agendamiento **Google Calendar/Meet (OAuth 2.0)**, asistencia **IA responsable** y documentación **Swagger / OpenAPI 3.0**.
 
 ---
 
-## 🚀 Puesta en Marcha
+## Instalación y Arranque
 
-### 1. Instalar dependencias
 ```bash
-cd backend
 npm install
-```
-
-### 2. Variables de entorno (opcional)
-Crea un archivo `.env` basado en `.env.example`:
-```env
-PORT=4000
-FRONTEND_URL=http://localhost:5173
-MONGODB_URI=mongodb://127.0.0.1:27017/aqua_contratos
-```
-
-> Si no defines `MONGODB_URI`, el backend usa por defecto `mongodb://127.0.0.1:27017/aqua_contratos`. Cuando MongoDB no está disponible, opera con un respaldo local en archivos JSON dentro de `src/data/`.
-
-### 3. Ejecutar en modo desarrollo
-```bash
+cp .env.example .env
 npm run dev
 ```
 
-### 4. Ejecutar en modo producción
-```bash
-npm start
-```
+- **Base URL**: `http://localhost:4000/api`
+- **Swagger UI**: `http://localhost:4000/api/docs`
+- **OpenAPI JSON**: `http://localhost:4000/api/docs.json`
 
 ---
 
-## 📡 Especificación de Endpoints REST
+## Scripts Disponibles
 
-### 1. Autenticación y Cuentas (`/api/auth`)
-
-| Método | Endpoint | Descripción | Body / Parámetros |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/auth/usuarios` | Lista los perfiles simulados disponibles para la demo | Ninguno |
-| `POST` | `/api/auth/login` | Inicio de sesión con correo y contraseña | `{ "email": "...", "password": "..." }` |
-| `POST` | `/api/auth/registro-candidato` | Auto-registro de candidato y creación de cuenta | `{ "nombre", "rut", "email", "password", "especialidad", "infoMedica", "experienciaLaboral" }` |
-
----
-
-### 2. Puestos de Trabajo (`/api/puestos`)
-
-| Método | Endpoint | Descripción | Parámetros / Body |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/puestos` | Lista puestos u ofertas laborales con filtros | Query: `?busqueda=texto&planta=Osorno&familiaCargo=...&estado=Abierto` |
-| `GET` | `/api/puestos/:id` | Detalle del puesto con postulantes asociados | Param: `id` |
-| `POST` | `/api/puestos` | Jefatura crea una nueva vacante laboral en una planta | `{ "titulo", "planta", "familiaCargo", "descripcion", "requisitos", "vacantes", "creadoPor" }` |
-| `PUT` | `/api/puestos/:id` | Actualiza los datos de un puesto | Param: `id`, Body JSON con campos a modificar |
-| `PATCH` | `/api/puestos/:id/estado` | Cambia el estado del puesto (`Abierto`, `Pausado`, `Cerrado`) | `{ "estado": "Cerrado" }` |
-| `DELETE` | `/api/puestos/:id` | Elimina o archiva un puesto de trabajo | Param: `id` |
+| Script | Descripción |
+|---|---|
+| `npm run dev` | Inicia el servidor con recarga automática (`node --watch src/index.js`). |
+| `npm start` | Inicia el servidor en modo producción (`node src/index.js`). |
+| `npm test` | Ejecuta todas las pruebas unitarias e integración (`node --test src/test/*.js`). |
+| `npm run test:coverage` | Ejecuta las pruebas generando el reporte oficial de cobertura de líneas y funciones (`node --test --experimental-test-coverage src/test/*.js`). |
 
 ---
 
-### 3. Postulaciones (`/api/postulaciones`)
+## Mapa de Endpoints REST (`/api`)
 
-| Método | Endpoint | Descripción | Parámetros / Body |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/postulaciones` | Lista postulaciones con filtros | Query: `?candidatoId=1&puestoTrabajoId=2&estado=En+proceso` |
-| `GET` | `/api/postulaciones/:id` | Detalle completo de la postulación (perfil + puesto) | Param: `id` |
-| `POST` | `/api/postulaciones` | Candidato se postula a un puesto abierto | `{ "candidatoId": 1, "puestoTrabajoId": 2 }` |
-| `PATCH` | `/api/postulaciones/:id/estado` | Cambia el estado del flujo | `{ "estado": "En revisión" }` |
-| `PATCH` | `/api/postulaciones/:id/agendar` | Evaluador fija fecha/hora de entrevista | `{ "fechaEntrevista": "...", "evaluadorAsignado": "...", "observaciones": "..." }` |
-| `PATCH` | `/api/postulaciones/:id/respuesta-candidato` | Candidato confirma entrevista o sugiere otra fecha | `{ "respuesta": "Aceptada" | "Sugerir cambio", "sugerenciaFecha": "..." }` |
-| `PATCH` | `/api/postulaciones/:id/evaluacion` | Evaluador registra dictamen y observaciones | `{ "dictamenPsicologico": "Recomendado", "conclusiones": "..." }` |
-| `PATCH` | `/api/postulaciones/:id/decision-final` | Analista registra decisión final de contratación | `{ "decisionFinal": "Contratado" | "No contratado" }` |
-
----
-
-### 4. Candidatos (`/api/candidatos`)
-
-| Método | Endpoint | Descripción | Parámetros / Body |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/candidatos` | Lista todos los candidatos | Query: `?busqueda=texto` |
-| `GET` | `/api/candidatos/:id` | Detalle del candidato e historial de postulaciones | Param: `id` |
-| `POST` | `/api/candidatos` | Registra perfil de candidato (desacoplado de planta) | `{ "nombre", "rut", "email", "telefono", "especialidad", "infoMedica", "experienciaLaboral" }` |
-| `PUT` | `/api/candidatos/:id` | Modifica datos personales, médicos o laborales | Param: `id`, Body JSON |
-| `DELETE` | `/api/candidatos/:id` | Elimina candidato | Param: `id` |
+| Módulo | Rutas principales | Seguridad |
+|---|---|---|
+| **Salud y Docs** | `GET /api`, `GET /api/docs`, `GET /api/docs.json` | Público |
+| **Autenticación** | `POST /api/auth/login`, `POST /api/auth/registro-candidato`, `GET /api/auth/me`, `GET /api/auth/usuarios`, `GET /api/auth/entra-id/estado`, `POST /api/auth/entra-id/login` | Público / JWT según ruta |
+| **Puestos de Trabajo** | `GET /api/puestos`, `GET /api/puestos/:id`, `POST /api/puestos`, `PUT /api/puestos/:id`, `PATCH /api/puestos/:id/estado`, `DELETE /api/puestos/:id` | Lectura pública; escritura JWT (`jefatura` segregada por `area_id`, `analista`) |
+| **Áreas y Etiquetas** | `GET /api/areas`, `GET /api/areas/:id`, `GET /api/etiquetas`, `POST /api/etiquetas` | Lectura pública; creación JWT |
+| **Postulaciones y Carpeta Privada** | `POST /api/postulaciones` (pública o autenticada), `GET /api/postulaciones`, `GET /api/postulaciones/:id`, `PATCH /api/postulaciones/:id/estado`, `PATCH /api/postulaciones/:id/agendar`, `PATCH /api/postulaciones/:id/respuesta-candidato`, `PATCH /api/postulaciones/:id/evaluacion`, `PATCH /api/postulaciones/:id/decision-final`, `GET /api/postulaciones/:id/carpeta`, `POST /api/postulaciones/:id/carpeta/transcripcion`, `GET /api/postulaciones/:id/carpeta/transcripcion` | Público (creación) / JWT + control de propietario y rol |
+| **Candidatos y Documentos** | `GET /api/candidatos`, `GET /api/candidatos/:id`, `PUT /api/candidatos/:id`, `DELETE /api/candidatos/:id`, `GET /api/candidatos/:id/cv`, `GET /api/candidatos/:id/documentos/:archivo` | JWT + verificación de propietario/rol |
+| **Informes Psicolaborales** | `GET /api/informes-psicolaborales`, `GET /api/solicitudes-informe`, `POST /api/solicitudes-informe`, `POST /api/solicitudes-informe/:id/preguntas`, `POST /api/solicitudes-informe/:id/preguntas/:preguntaId/respuestas`, `PATCH /api/solicitudes-informe/:id/estado`, `PATCH /api/informes-psicolaborales/:id/dictamen` | JWT (`analista`, `evaluador`, `jefatura`) |
+| **Google Calendar & Meet** | `GET /api/calendar/estado`, `GET /api/calendar/auth-url`, `GET /api/calendar/oauth2callback`, `POST /api/calendar/citacion`, `PATCH /api/calendar/citacion/:eventoId`, `GET /api/calendar/citacion/:eventoId` | JWT (excepto callback OAuth protegido con `state` anti-CSRF) |
+| **IA Responsable** | `POST /api/ia/analizar-candidato` | JWT (`evaluador`, `analista`, `jefatura`) |
+| **Dashboard y Auditoría** | `GET /api/dashboard/kpis`, `GET /api/dashboard/catalogos`, `GET /api/dashboard/notificaciones`, `POST /api/dashboard/reset-demo` | JWT |
 
 ---
 
-### 5. Consultas e Informes de Jefatura (`/api/solicitudes-informe`)
+## Seguridad y Buenas Prácticas Implementadas
 
-| Método | Endpoint | Descripción | Parámetros / Body |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/solicitudes-informe` | Lista consultas e informes con filtros | Query: `?busqueda=&estado=&candidatoId=&puestoTrabajoId=&urgencia=&tipo=` |
-| `GET` | `/api/solicitudes-informe/:id` | Detalle con preguntas, respuestas e hilos | Param: `id` |
-| `POST` | `/api/solicitudes-informe` | Jefatura emite informe por candidato o por puesto | `{ "candidatoId", "puestoTrabajoId", "urgencia", "fechaLimite", "preguntas": [] }` |
-| `POST` | `/api/solicitudes-informe/:id/preguntas` | Jefatura agrega repregunta | `{ "texto": "...", "creadaPor": "Jefe de Área" }` |
-| `POST` | `/api/solicitudes-informe/:id/preguntas/:preguntaId/respuestas` | Evaluador o analista responde con trazabilidad | `{ "autor": "...", "rol": "evaluador", "texto": "..." }` |
-| `PATCH` | `/api/solicitudes-informe/:id/estado` | Cierra o reabre el informe | `{ "estado": "Cerrada" | "Abierta" }` |
-
----
-
-### 6. Dashboard y Catálogos (`/api/dashboard`)
-
-| Método | Endpoint | Descripción |
-| :--- | :--- | :--- |
-| `GET` | `/api/dashboard/kpis` | Métricas generales (candidatos, puestos abiertos, postulaciones, contratados). |
-| `GET` | `/api/dashboard/catalogos` | Listas maestras de Plantas, Familias de Cargo y Evaluadores. |
-| `POST` | `/api/dashboard/reset-demo` | Restablece todos los datos iniciales de prueba en MongoDB o en el respaldo JSON. |
+- **Contraseñas**: hasheadas con `bcryptjs` (nunca se exponen en respuestas JSON ni en logs).
+- **Control de acceso**: middleware `verificarToken`, `permitirRoles` y `puedeAccederArea` (las jefaturas solo gestionan puestos/postulaciones de su propia `area_id`).
+- **Validaciones estrictas**: RUT chileno Módulo 11 (`src/utils/validaciones.js`), correos válidos, archivos estrictamente PDF (`%PDF-`) con límite de 10 MB, bloqueo de path traversal en descarga de archivos y rechazo explícito (`410 Gone`) en rutas legacy inseguras.
+- **Anti-XSS / Anti-CSRF**: escapado HTML en plantillas de correo Resend y en callback OAuth; validación criptográfica de `state` OAuth.
+- **IA Responsable**: exclusión estricta de datos médicos/sensibles (`infoMedica`) del contexto enviado a IA, retorno obligatorio de aviso de apoyo no vinculante y transparencia de fuente (`gemini` o `heuristica_local`).

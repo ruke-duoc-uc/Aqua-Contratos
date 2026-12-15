@@ -3,6 +3,7 @@
  * Maneja el flujo de estados, asignación de cargos, agendamiento y dictamen psicolaboral.
  */
 import { dataStore } from "../data/dataStore.js";
+import { enviarCorreoEventoProceso } from "../services/emailService.js";
 
 const ESTADOS_VALIDOS = ["Pendiente", "En revisión", "En proceso", "Finalizado", "Finalizada"];
 const RESULTADOS_VALIDOS = [
@@ -23,6 +24,24 @@ export const solicitudesController = {
     async listar(req, res) {
         try {
             const { busqueda, estado, planta, evaluador } = req.query;
+            if (req.usuario?.rol === "jefatura" && req.usuario?.area_id) {
+                const candidatosArea = await dataStore.obtenerCandidatos({
+                    busqueda,
+                    planta,
+                    areaId: req.usuario.area_id,
+                });
+                const filtrados = candidatosArea.filter((c) => {
+                    const okEstado = !estado || estado === "todos" || (c.estado || "").toLowerCase() === estado.toLowerCase();
+                    const okEval = !evaluador || evaluador === "todos" || (c.evaluador || "").toLowerCase() === evaluador.toLowerCase();
+                    return okEstado && okEval;
+                });
+                return res.status(200).json({
+                    ok: true,
+                    total: filtrados.length,
+                    datos: filtrados,
+                });
+            }
+
             const solicitudes = await dataStore.obtenerSolicitudes({
                 busqueda,
                 estado,
@@ -73,78 +92,6 @@ export const solicitudesController = {
     },
 
     /**
-     * POST /api/solicitudes
-     */
-    async crear(req, res) {
-        try {
-            const {
-                nombre,
-                nombres,
-                apellidos,
-                rut,
-                email,
-                telefono,
-                direccion,
-                comuna,
-                fecha_nacimiento,
-                cv_pdf,
-                cvDataUrl,
-                especialidad,
-                planta,
-                cargo,
-                familiaCargo,
-                evaluador,
-                antecedentes,
-            } = req.body;
-
-            const nombreFinal = (nombre || `${nombres || ""} ${apellidos || ""}`.trim()) || "Postulante";
-            const plantaFinal = planta || comuna || "Puerto Montt";
-
-            if (!rut || !cargo) {
-                return res.status(400).json({
-                    ok: false,
-                    mensaje: "Faltan campos obligatorios para emitir la solicitud (rut y cargo).",
-                });
-            }
-
-            const nuevaSolicitud = await dataStore.crearCandidato({
-                nombre: nombreFinal,
-                nombres: nombres || (nombreFinal.split(" ").slice(0, -2).join(" ") || nombreFinal.split(" ")[0]),
-                apellidos: apellidos || (nombreFinal.split(" ").slice(-2).join(" ")),
-                rut,
-                email,
-                telefono,
-                direccion: direccion || "",
-                comuna: comuna || plantaFinal,
-                fecha_nacimiento: fecha_nacimiento || "",
-                cv_pdf: cv_pdf || `cv_${nombreFinal.toLowerCase().replace(/[^a-z0-9]/g, "_")}.pdf`,
-                cvDataUrl: cvDataUrl || "",
-                especialidad: especialidad || cargo || "No especificada",
-                planta: plantaFinal,
-                cargo,
-                familiaCargo: familiaCargo || "Operaciones Productivas",
-                evaluador: evaluador || "Amaro Villalobos Caseres",
-                estado: "Pendiente",
-                antecedentes: antecedentes || "",
-                resultadoPsicologico: "Pendiente",
-                fecha: new Date().toISOString(),
-            });
-
-            return res.status(201).json({
-                ok: true,
-                mensaje: "Solicitud de evaluación emitida exitosamente con estado PENDIENTE.",
-                datos: nuevaSolicitud,
-            });
-        } catch (error) {
-            return res.status(500).json({
-                ok: false,
-                mensaje: "Error interno al crear la solicitud de evaluación.",
-                error: error.message,
-            });
-        }
-    },
-
-    /**
      * PATCH /api/solicitudes/:id/estado
      */
     async cambiarEstado(req, res) {
@@ -177,6 +124,17 @@ export const solicitudesController = {
                     ok: false,
                     mensaje: `No se encontró la solicitud con ID ${id} para actualizar su estado.`,
                 });
+            }
+
+            if (solicitudActualizada.email) {
+                enviarCorreoEventoProceso({
+                    evento: "cambio_estado",
+                    email: solicitudActualizada.email,
+                    nombre: solicitudActualizada.nombre,
+                    cargo: solicitudActualizada.cargo,
+                    estadoNuevo: estadoNormalizado,
+                    candidatoId: solicitudActualizada.id,
+                }).catch(() => {});
             }
 
             return res.status(200).json({
@@ -234,6 +192,17 @@ export const solicitudesController = {
                     ok: false,
                     mensaje: `No se encontró la solicitud con ID ${id} para registrar la evaluación.`,
                 });
+            }
+
+            if (solicitudActualizada.email) {
+                enviarCorreoEventoProceso({
+                    evento: "cierre_proceso",
+                    email: solicitudActualizada.email,
+                    nombre: solicitudActualizada.nombre,
+                    cargo: solicitudActualizada.cargo,
+                    estadoNuevo: estado || "Finalizado",
+                    candidatoId: solicitudActualizada.id,
+                }).catch(() => {});
             }
 
             return res.status(200).json({

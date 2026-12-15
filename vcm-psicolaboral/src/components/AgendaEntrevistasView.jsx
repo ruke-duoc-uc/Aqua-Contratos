@@ -5,6 +5,7 @@ import BotonOrange from "./BotonOrange.jsx";
 import Icono from "./Icono.jsx";
 import { ESTILO_ETIQUETA, NARANJA_OSCURO } from "./Estilos.jsx";
 import { PLANTAS_DISPONIBLES, TIPOS_FECHA_ESPECIAL } from "../utils/constantes";
+import { api } from "../services/api";
 import {
     construirUrlGoogleCalendar,
     cargarFechasEspecialesCalendario,
@@ -69,6 +70,34 @@ function AgendaEntrevistasView({ postulaciones = [], onAgendarEntrevista }) {
         observaciones: "",
     });
     const [errorFechaEspecial, setErrorFechaEspecial] = useState("");
+    const [estadoGoogleCalendar, setEstadoGoogleCalendar] = useState(null);
+    const [avisoGoogleOAuth, setAvisoGoogleOAuth] = useState("");
+
+    useEffect(() => {
+        let activo = true;
+        api.getEstadoCalendar()
+            .then((estado) => {
+                if (activo) setEstadoGoogleCalendar(estado);
+            })
+            .catch(() => {});
+        return () => {
+            activo = false;
+        };
+    }, []);
+
+    const handleConectarGoogleCalendar = async () => {
+        setAvisoGoogleOAuth("");
+        try {
+            const resp = await api.getUrlAuthCalendar();
+            if (resp?.url) {
+                window.open(resp.url, "_blank", "noopener,noreferrer");
+            }
+        } catch (err) {
+            setAvisoGoogleOAuth(
+                err.message || "Configure GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en backend/.env para activar OAuth."
+            );
+        }
+    };
 
     useEffect(() => {
         const handleSyncCalendario = () => {
@@ -206,6 +235,28 @@ function AgendaEntrevistasView({ postulaciones = [], onAgendarEntrevista }) {
                 <div style={{ display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap" }}>
                     <button
                         type="button"
+                        onClick={handleConectarGoogleCalendar}
+                        style={{
+                            padding: "8px 14px",
+                            fontSize: "12.5px",
+                            fontWeight: "700",
+                            borderRadius: "6px",
+                            border: estadoGoogleCalendar?.conectado ? "1px solid #16a34a" : "1px solid #0284c7",
+                            backgroundColor: estadoGoogleCalendar?.conectado ? "#dcfce7" : "#f0f9ff",
+                            color: estadoGoogleCalendar?.conectado ? "#166534" : "#075985",
+                            cursor: "pointer",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "6px",
+                        }}
+                    >
+                        <Icono nombre="calendar" size={14} />
+                        {estadoGoogleCalendar?.conectado
+                            ? "Google Calendar API Activo"
+                            : "Conectar Google Calendar (OAuth)"}
+                    </button>
+                    <button
+                        type="button"
                         onClick={() => setModalFechaEspecialAbierto(true)}
                         style={{
                             padding: "8px 14px",
@@ -240,6 +291,23 @@ function AgendaEntrevistasView({ postulaciones = [], onAgendarEntrevista }) {
                     </div>
                 </div>
             </div>
+
+            {avisoGoogleOAuth && (
+                <div
+                    role="alert"
+                    style={{
+                        backgroundColor: "#fffbeb",
+                        border: "1px solid #fde68a",
+                        color: "#92400e",
+                        padding: "10px 14px",
+                        borderRadius: "6px",
+                        fontSize: "12.5px",
+                        marginBottom: "14px",
+                    }}
+                >
+                    {avisoGoogleOAuth}
+                </div>
+            )}
 
             {/* Fila Superior: Calendario (izq) + Lista de Postulantes a modo de Tarjetas (der) */}
             <div

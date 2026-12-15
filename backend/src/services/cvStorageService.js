@@ -50,45 +50,58 @@ function sanitizarNombrePdf(nombreArchivo, fallback = "documento.pdf") {
     return `${limpio}.pdf`;
 }
 
+function escaparTextoPdf(texto = "") {
+    return String(texto)
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/\\/g, "\\\\")
+        .replace(/\(/g, "\\(")
+        .replace(/\)/g, "\\)")
+        .replace(/[^\x20-\x7E]/g, " ");
+}
+
 /**
  * Genera un PDF mínimo válido en bytes si el postulante no adjuntó un archivo real en demo rápida
  */
 function generarPdfMinimo(nombre = "Postulante", rut = "", cargo = "") {
-    const contenido = `%PDF-1.4
-1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
-2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
-3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj
-4 0 obj << /Length 180 >> stream
-BT
-/F1 18 Tf
-50 720 Td
-(Curriculum Vitae - AquaChile) Tj
-/F1 12 Tf
-0 -30 Td
-(Postulante: ${nombre}) Tj
-0 -20 Td
-(RUT: ${rut || "No informado"}) Tj
-0 -20 Td
-(Cargo Postulado: ${cargo || "General"}) Tj
-0 -30 Td
-(Documento generado por el sistema de postulacion Aqua-Contratos.) Tj
-ET
-endstream
-endobj
-5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj
-xref
-0 6
-0000000000 65535 f 
-0000000010 00000 n 
-0000000060 00000 n 
-0000000117 00000 n 
-0000000242 00000 n 
-0000000473 00000 n 
-trailer << /Size 6 /Root 1 0 R >>
-startxref
-554
-%%EOF`;
-    return Buffer.from(contenido, "utf-8");
+    const streamBody = [
+        "BT",
+        "/F1 18 Tf",
+        "50 720 Td",
+        "(Curriculum Vitae - AquaChile) Tj",
+        "/F1 12 Tf",
+        "0 -30 Td",
+        `(Postulante: ${escaparTextoPdf(nombre)}) Tj`,
+        "0 -20 Td",
+        `(RUT: ${escaparTextoPdf(rut || "No informado")}) Tj`,
+        "0 -20 Td",
+        `(Cargo Postulado: ${escaparTextoPdf(cargo || "General")}) Tj`,
+        "0 -30 Td",
+        "(Documento generado por el sistema de postulacion Aqua-Contratos.) Tj",
+        "ET",
+    ].join("\n");
+
+    const objetos = [
+        "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n",
+        "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n",
+        "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n",
+        `4 0 obj << /Length ${Buffer.byteLength(streamBody, "utf-8")} >> stream\n${streamBody}\nendstream\nendobj\n`,
+        "5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n",
+    ];
+
+    let pdf = "%PDF-1.4\n";
+    const offsets = [0];
+    for (const obj of objetos) {
+        offsets.push(Buffer.byteLength(pdf, "utf-8"));
+        pdf += obj;
+    }
+    const startXref = Buffer.byteLength(pdf, "utf-8");
+    pdf += `xref\n0 ${objetos.length + 1}\n0000000000 65535 f \n`;
+    for (let i = 1; i < offsets.length; i++) {
+        pdf += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
+    }
+    pdf += `trailer << /Size ${objetos.length + 1} /Root 1 0 R >>\nstartxref\n${startXref}\n%%EOF`;
+    return Buffer.from(pdf, "utf-8");
 }
 
 function leerMetadata(rutaCarpeta) {
@@ -427,18 +440,21 @@ export const cvStorageService = {
     obtenerRutaCv(candidatoId, candidatoDatos = null) {
         asegurarDirectorioBase();
 
-        const carpetas = fs.readdirSync(BASE_UPLOADS_DIR);
-        const prefijo = `candidato_${candidatoId}_`;
-        const carpetaCandidato = carpetas.find((c) => c.startsWith(prefijo));
+        const carpetas = fs
+            .readdirSync(BASE_UPLOADS_DIR)
+            .filter((c) => c.startsWith(`candidato_${candidatoId}_`));
 
-        if (carpetaCandidato) {
+        for (const carpetaCandidato of carpetas) {
             const rutaCarpeta = path.join(BASE_UPLOADS_DIR, carpetaCandidato);
-            const archivos = fs.readdirSync(rutaCarpeta).filter((f) => f.endsWith(".pdf"));
+            if (!fs.statSync(rutaCarpeta).isDirectory()) continue;
+            const archivos = fs.readdirSync(rutaCarpeta).filter((f) => f.toLowerCase().endsWith(".pdf"));
             if (archivos.length > 0) {
+                const archivoCv =
+                    archivos.find((f) => /^cv[_-]/i.test(f)) || archivos[0];
                 return {
                     existe: true,
-                    rutaArchivo: path.join(rutaCarpeta, archivos[0]),
-                    nombreArchivo: archivos[0],
+                    rutaArchivo: path.join(rutaCarpeta, archivoCv),
+                    nombreArchivo: archivoCv,
                 };
             }
         }
@@ -500,23 +516,29 @@ export const cvStorageService = {
      */
     obtenerRutaDocumento(candidatoId, nombreArchivo) {
         asegurarDirectorioBase();
-        const carpetas = fs.readdirSync(BASE_UPLOADS_DIR);
-        const prefijo = `candidato_${candidatoId}_`;
-        const carpetaCandidato = carpetas.find((c) => c.startsWith(prefijo));
-        if (!carpetaCandidato) return { existe: false, rutaArchivo: null };
+        const carpetas = fs
+            .readdirSync(BASE_UPLOADS_DIR)
+            .filter((c) => c.startsWith(`candidato_${candidatoId}_`));
+        if (carpetas.length === 0) return { existe: false, rutaArchivo: null };
 
-        const rutaCarpeta = path.join(BASE_UPLOADS_DIR, carpetaCandidato);
         const archivoLimpio = path.basename(nombreArchivo || "");
-        const rutaDirecta = path.join(rutaCarpeta, archivoLimpio);
-        if (archivoLimpio && fs.existsSync(rutaDirecta)) {
-            return { existe: true, rutaArchivo: rutaDirecta, nombreArchivo: archivoLimpio };
+        const archivoSanitizado = sanitizarNombrePdf(archivoLimpio, "documento.pdf");
+
+        for (const carpetaCandidato of carpetas) {
+            const rutaCarpeta = path.join(BASE_UPLOADS_DIR, carpetaCandidato);
+            if (!fs.statSync(rutaCarpeta).isDirectory()) continue;
+
+            const rutaDirecta = path.join(rutaCarpeta, archivoLimpio);
+            if (archivoLimpio && fs.existsSync(rutaDirecta)) {
+                return { existe: true, rutaArchivo: rutaDirecta, nombreArchivo: archivoLimpio };
+            }
+
+            const rutaSanitizada = path.join(rutaCarpeta, archivoSanitizado);
+            if (fs.existsSync(rutaSanitizada)) {
+                return { existe: true, rutaArchivo: rutaSanitizada, nombreArchivo: archivoSanitizado };
+            }
         }
 
-        const archivoSanitizado = sanitizarNombrePdf(archivoLimpio, "documento.pdf");
-        const rutaSanitizada = path.join(rutaCarpeta, archivoSanitizado);
-        if (fs.existsSync(rutaSanitizada)) {
-            return { existe: true, rutaArchivo: rutaSanitizada, nombreArchivo: archivoSanitizado };
-        }
         return { existe: false, rutaArchivo: null };
     },
 };

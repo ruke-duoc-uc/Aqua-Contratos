@@ -3,19 +3,9 @@
  * Reglas de negocio y manejo de peticiones HTTP asíncronas sobre MongoDB.
  */
 import { dataStore } from "../data/dataStore.js";
-import { enviarCorreosPostulacion } from "../services/emailService.js";
 import { cvStorageService } from "../services/cvStorageService.js";
 import { puedeAccederCandidato } from "../middlewares/authMiddleware.js";
-
-/**
- * Dispara las notificaciones por correo sin bloquear la respuesta HTTP.
- * Si Resend falla, la postulación ya quedó guardada y solo se registra el aviso.
- */
-function notificarPostulacion({ nombre, email, rut, cargo }) {
-    enviarCorreosPostulacion({ nombre, email, rut, cargo }).catch((error) => {
-        console.error("[correo] Error inesperado al enviar notificaciones:", error);
-    });
-}
+import { validarRutChileno, validarEmail } from "../utils/validaciones.js";
 
 export const candidatosController = {
     /**
@@ -84,122 +74,6 @@ export const candidatosController = {
     },
 
     /**
-     * POST /api/candidatos
-     */
-    async crear(req, res) {
-        try {
-            const {
-                nombre,
-                nombres,
-                apellidos,
-                rut,
-                email,
-                telefono,
-                direccion,
-                comuna,
-                fecha_nacimiento,
-                cv_pdf,
-                cvDataUrl,
-                especialidad,
-                planta,
-                cargo,
-                familiaCargo,
-                antecedentes,
-                infoMedica,
-                experienciaLaboral,
-                evaluador,
-                fecha,
-                estado,
-                resultadoPsicologico,
-            } = req.body;
-
-            const nombreFinal = (nombre || `${nombres || ""} ${apellidos || ""}`).trim();
-
-            if (!nombreFinal || !rut) {
-                return res.status(400).json({
-                    ok: false,
-                    mensaje: "Faltan campos obligatorios: nombre y rut son requeridos.",
-                });
-            }
-
-            const candidatoExistente = await dataStore.buscarCandidatoPorRut(rut);
-            if (candidatoExistente) {
-                const candidatoActualizado = await dataStore.actualizarCandidato(candidatoExistente.id, {
-                    nombre: nombreFinal,
-                    nombres,
-                    apellidos,
-                    rut,
-                    email,
-                    telefono,
-                    direccion,
-                    comuna,
-                    fecha_nacimiento,
-                    cv_pdf,
-                    cvDataUrl,
-                    especialidad: especialidad || cargo || candidatoExistente.especialidad,
-                    planta,
-                    cargo,
-                    familiaCargo,
-                    antecedentes,
-                    infoMedica,
-                    experienciaLaboral,
-                    evaluador,
-                    estado,
-                    resultadoPsicologico,
-                    fecha: fecha || new Date().toISOString(),
-                });
-
-                notificarPostulacion({ nombre: nombreFinal, email, rut, cargo });
-
-                return res.status(200).json({
-                    ok: true,
-                    mensaje: `Se actualizó el candidato con RUT ${rut}: sus datos y CV anteriores fueron reemplazados por los nuevos.`,
-                    datos: candidatoActualizado,
-                });
-            }
-
-            const nuevoCandidato = await dataStore.crearCandidato({
-                nombre: nombreFinal,
-                nombres,
-                apellidos,
-                rut,
-                email,
-                telefono,
-                direccion,
-                comuna,
-                fecha_nacimiento,
-                cv_pdf,
-                cvDataUrl,
-                especialidad: especialidad || cargo || "Postulante General",
-                planta,
-                cargo: cargo || especialidad || "Postulante General",
-                familiaCargo,
-                antecedentes,
-                infoMedica,
-                experienciaLaboral,
-                evaluador,
-                fecha,
-                estado,
-                resultadoPsicologico,
-            });
-
-            notificarPostulacion({ nombre: nombreFinal, email, rut, cargo });
-
-            return res.status(201).json({
-                ok: true,
-                mensaje: "Candidato registrado exitosamente.",
-                datos: nuevoCandidato,
-            });
-        } catch (error) {
-            return res.status(500).json({
-                ok: false,
-                mensaje: "Error interno al crear el candidato.",
-                error: error.message,
-            });
-        }
-    },
-
-    /**
      * PUT /api/candidatos/:id
      */
     async actualizar(req, res) {
@@ -214,15 +88,7 @@ export const candidatosController = {
                 });
             }
 
-            let candidatoExistente = await dataStore.obtenerCandidatoPorId(id);
-
-            const rutBuscado = esCandidatoPropio ? null : (req.body?.rut || req.usuario?.rut);
-            if (!candidatoExistente && rutBuscado) {
-                candidatoExistente = await dataStore.buscarCandidatoPorRut(rutBuscado);
-            }
-            if (!candidatoExistente && req.usuario?.candidatoId) {
-                candidatoExistente = await dataStore.obtenerCandidatoPorId(req.usuario.candidatoId);
-            }
+            const candidatoExistente = await dataStore.obtenerCandidatoPorId(id);
 
             if (!candidatoExistente) {
                 return res.status(404).json({
@@ -237,6 +103,41 @@ export const candidatosController = {
                     ok: false,
                     mensaje: "Acceso denegado: No tienes permisos para modificar este candidato.",
                 });
+            }
+
+            if (req.body.rut && !validarRutChileno(req.body.rut)) {
+                return res.status(400).json({
+                    ok: false,
+                    mensaje: "El RUT ingresado no es válido (verifique el dígito verificador).",
+                });
+            }
+            if (req.body.email && !validarEmail(req.body.email)) {
+                return res.status(400).json({
+                    ok: false,
+                    mensaje: "El correo electrónico ingresado no tiene un formato válido.",
+                });
+            }
+            if (req.body.cvDataUrl) {
+                const valPdf = cvStorageService.validarArchivoPdf({
+                    cvDataUrl: req.body.cvDataUrl,
+                    nombreArchivo: req.body.cv_pdf,
+                });
+                if (!valPdf.valido) {
+                    return res.status(400).json({ ok: false, mensaje: valPdf.mensaje });
+                }
+            }
+            if (Array.isArray(req.body.documentos)) {
+                for (const doc of req.body.documentos) {
+                    if (doc?.dataUrl) {
+                        const valDoc = cvStorageService.validarArchivoPdf({
+                            cvDataUrl: doc.dataUrl,
+                            nombreArchivo: doc.archivo || doc.nombre,
+                        });
+                        if (!valDoc.valido) {
+                            return res.status(400).json({ ok: false, mensaje: valDoc.mensaje });
+                        }
+                    }
+                }
             }
 
             if (req.body.rut && req.body.rut !== candidatoExistente.rut) {
@@ -263,6 +164,21 @@ export const candidatosController = {
             }
 
             const candidatoActualizado = await dataStore.actualizarCandidato(idReal, payloadActualizar);
+
+            if (req.body.cvDataUrl) {
+                try {
+                    cvStorageService.guardarCvEnCarpetaPrivada({
+                        candidatoId: idReal,
+                        nombre: candidatoActualizado?.nombre || candidatoExistente.nombre,
+                        rut: candidatoActualizado?.rut || candidatoExistente.rut,
+                        cargo: candidatoActualizado?.cargo || candidatoExistente.cargo,
+                        cvDataUrl: req.body.cvDataUrl,
+                        nombreArchivo: req.body.cv_pdf || candidatoActualizado?.cv_pdf || `CV_${idReal}.pdf`,
+                    });
+                } catch (errCv) {
+                    console.warn("[candidatosController] Error al actualizar CV en carpeta privada:", errCv.message);
+                }
+            }
 
             if (Array.isArray(req.body.documentos)) {
                 for (const doc of req.body.documentos) {
